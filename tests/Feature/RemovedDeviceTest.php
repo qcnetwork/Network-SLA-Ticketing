@@ -10,11 +10,15 @@ use App\Models\CustomerMaterial;
 use App\Models\Item;
 use App\Models\RemovedDevice;
 use App\Models\SerialUnit;
+use App\Models\Stock;
 use App\Models\StockMovement;
 use App\Models\Ticket;
+use App\Models\TicketAttachment;
 use App\Models\User;
 use App\Models\Warehouse;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Facades\Excel;
 use Tests\TestCase;
 
@@ -82,6 +86,45 @@ class RemovedDeviceTest extends TestCase
 
         $this->actingAs($this->warehouse)->get("/tickets/{$this->ticket->ticket_number}")->assertOk()->assertSee('Alat Dicabut')->assertSee('Dibawa teknisi');
         $this->get('/gudang/'.Warehouse::of($this->technician)->id)->assertOk()->assertSee('Alat Cabutan, Serahkan ke Gudang (1)');
+    }
+
+    public function test_a_device_is_picked_from_the_item_master_with_its_sn_and_photos(): void
+    {
+        Storage::fake(TicketAttachment::DISK);
+        $modem = Item::query()->create(['code' => 'MDM001', 'name' => 'ONT ZTE F609', 'tracks_serial' => true, 'scans_mac' => true]);
+        $this->actingAs($this->technician)->get("/tickets/{$this->ticket->ticket_number}")->assertOk()
+            ->assertSee('<option value="MDM001">ONT ZTE F609 (MDM001)</option>', false)
+            ->assertSee('Lainnya (tidak ada di daftar)');
+
+        // An item tracked by SN needs its SN.
+        $this->report($this->technician, ['removed_any' => 'ya', 'removed_devices' => [['item' => 'MDM001', 'condition' => 'RUSAK']]])
+            ->assertSessionHasErrors('removed_devices');
+        $this->report($this->technician, ['removed_any' => 'ya', 'removed_devices' => [['item' => 'MDM001', 'photos' => [UploadedFile::fake()->create('a.pdf')]]]])
+            ->assertSessionHasErrors('removed_devices.0.photos.0');
+
+        $this->report($this->technician, ['removed_any' => 'ya', 'removed_devices' => [
+            ['item' => 'MDM001', 'name' => 'diabaikan', 'serial' => 'zteg 9', 'quantity' => 5, 'condition' => 'RUSAK', 'photos' => [UploadedFile::fake()->image('label.jpg')]],
+            ['item' => '', 'name' => 'Router TP-Link', 'quantity' => 1, 'condition' => 'NORMAL'],
+        ]])->assertSessionHasNoErrors();
+
+        [$picked, $typed] = RemovedDevice::query()->orderBy('id')->get()->all();
+        $this->assertSame(['ONT ZTE F609', $modem->id, 'ZTEG9', 1], [$picked->name, $picked->item_id, $picked->serial_number, $picked->quantity]);
+        $this->assertSame(['Router TP-Link', null], [$typed->name, $typed->item_id]);
+
+        // The photo belongs to the device and shows in the resume history too.
+        $photo = $picked->photos->sole();
+        $this->assertSame('label.jpg', $photo->original_name);
+        $this->assertSame($this->ticket->fresh()->histories->last()->id, $photo->ticket_history_id);
+
+        // The warehouse sees it and starts the check from the reported item; not yet "in stock".
+        $this->actingAs($this->warehouse)->get('/gudang/cabutan')->assertOk()
+            ->assertSee(route('removed-devices.photo', [$picked, $photo]))
+            ->assertSee('value="MDM001 · ONT ZTE F609"', false)
+            ->assertDontSee('Masuk stok Gudang Utama sebagai');
+        $this->get(route('removed-devices.photo', [$picked, $photo]))->assertOk();
+        $this->get(route('removed-devices.photo', [$typed, $photo]))->assertNotFound();
+        $other = $this->userWithRole(Role::TEKNISI);
+        $this->actingAs($other)->get(route('removed-devices.photo', [$picked, $photo]))->assertForbidden();
     }
 
     public function test_helpdesk_reporting_for_the_crew_puts_the_device_on_the_technician(): void
@@ -166,7 +209,7 @@ class RemovedDeviceTest extends TestCase
         $this->post("/gudang/cabutan/{$htbs->id}/cek", ['result' => 'layak', 'item' => 'HTB001'])->assertSessionHasNoErrors();
         $this->post("/gudang/cabutan/{$adaptors->id}/cek", ['result' => 'rusak', 'check_notes' => 'Tidak keluar tegangan'])->assertSessionHasNoErrors();
 
-        $held = fn (Item $item) => (int) \App\Models\Stock::query()->where('warehouse_id', Warehouse::main()->id)->where('item_id', $item->id)->value('quantity');
+        $held = fn (Item $item) => (int) Stock::query()->where('warehouse_id', Warehouse::main()->id)->where('item_id', $item->id)->value('quantity');
         $this->assertSame(2, $held($htb));
         $this->assertSame(0, $held($adaptor));
         $this->assertSame(0, SerialUnit::query()->count());

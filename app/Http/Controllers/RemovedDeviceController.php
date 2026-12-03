@@ -7,6 +7,7 @@ use App\Enums\Role;
 use App\Exports\RemovedDeviceExport;
 use App\Models\Item;
 use App\Models\RemovedDevice;
+use App\Models\TicketAttachment;
 use App\Models\User;
 use App\Services\RemovedDeviceService;
 use Illuminate\Database\Eloquent\Builder;
@@ -37,7 +38,7 @@ class RemovedDeviceController extends Controller
 
         return view('removed-devices.index', [
             'filters' => $filters,
-            'devices' => $this->filtered($filters, $user)->with(['ticket', 'technician', 'receiver', 'checker', 'item'])
+            'devices' => $this->filtered($filters, $user)->with(['ticket', 'technician', 'receiver', 'checker', 'item', 'photos'])
                 ->orderByRaw("case status when 'DIBAWA' then 0 when 'MENUNGGU_CEK' then 1 else 2 end")->orderBy('due_at')->latest('id')
                 ->paginate(25)->withQueryString(),
             'totals' => [
@@ -62,6 +63,17 @@ class RemovedDeviceController extends Controller
             ->with(['ticket', 'technician', 'receiver', 'checker', 'item'])->oldest('id')->get();
 
         return Excel::download(new RemovedDeviceExport($devices), 'alat-cabutan-'.now()->format('Ymd-His').'.xlsx');
+    }
+
+    /**
+     * A photo the technician took of the device, for whoever may see the device on this page.
+     */
+    public function photo(Request $request, RemovedDevice $removedDevice, TicketAttachment $attachment): BinaryFileResponse
+    {
+        abort_unless($attachment->removed_device_id === $removedDevice->id, 404);
+        abort_unless($this->visibleTo($request->user())->whereKey($removedDevice->id)->exists(), 403);
+
+        return $attachment->inlineResponse();
     }
 
     public function receive(Request $request, RemovedDevice $removedDevice): RedirectResponse

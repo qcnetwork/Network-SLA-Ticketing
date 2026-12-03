@@ -1,11 +1,19 @@
-{{-- Repair resume: was anything taken off the customer? Must be answered. Each device is typed by hand (most
-     customers have no record of what they hold yet); SN, MAC and condition are optional. Posts removed_any and
-     removed_devices[n][name, serial, mac, quantity, condition, notes]. --}}
+{{-- Repair resume: was anything taken off the customer? Must be answered. Each device is picked from the warehouse's
+     Master Barang (or "Lainnya" and typed by hand); an item tracked by SN asks for its SN (and MAC when the warehouse
+     scans one), and up to 3 photos go along. Posts removed_any and
+     removed_devices[n][item, name, serial, mac, quantity, condition, notes, photos[]]. --}}
 @php
-    $blank = ['name' => '', 'serial' => '', 'mac' => '', 'quantity' => 1, 'condition' => 'TIDAK_TAHU', 'notes' => ''];
-    $oldDevices = array_values(old('removed_devices', [])) ?: [$blank];
+    $blank = ['item' => '', 'name' => '', 'serial' => '', 'mac' => '', 'quantity' => 1, 'condition' => 'TIDAK_TAHU', 'notes' => ''];
+    $oldDevices = collect(array_values(old('removed_devices', [])) ?: [$blank])
+        ->map(fn ($device, $index) => array_merge($blank, $device, ['uid' => $index]))->all();
+    // Cable is left out: it is not taken back.
+    $removableItems = App\Models\Item::query()->with('category:id,name')->where('active', true)
+        ->where(fn ($q) => $q->whereNull('kind')->orWhere('kind', '!=', App\Enums\ItemKind::KABEL->value))
+        ->orderBy('name')->get(['id', 'item_category_id', 'code', 'name', 'tracks_serial', 'scans_mac']);
+    $itemFlags = $removableItems->mapWithKeys(fn ($item) => [$item->code => ['serial' => (bool) $item->tracks_serial, 'mac' => (bool) $item->scans_mac]]);
+    $removedError = collect($errors->get('removed_devices.*'))->flatten()->first();
 @endphp
-<div x-data="{ answer: @js((string) old('removed_any', '')), devices: @js($oldDevices), blank: @js($blank) }" class="rounded-lg border border-slate-200 p-3">
+<div x-data="{ answer: @js((string) old('removed_any', '')), devices: @js($oldDevices), blank: @js($blank), items: @js((object) $itemFlags->all()), next: 100 }" class="rounded-lg border border-slate-200 p-3">
     <p class="text-sm font-semibold text-slate-800">Ada alat yang dicabut dari pelanggan? <span class="text-rose-600">*</span></p>
     <p class="mb-2 text-xs text-slate-500">Mis. modem / router lama yang diganti. Alat cabutan wajib diserahkan ke Gudang paling lambat {{ App\Models\RemovedDevice::DAYS_TO_RETURN }} hari.</p>
     <div class="flex gap-2 text-sm">
@@ -20,44 +28,54 @@
 
     <template x-if="answer === 'ya'">
         <div class="mt-3 space-y-3">
-            <template x-for="(device, index) in devices" :key="index">
+            <template x-for="(device, index) in devices" :key="device.uid">
                 <div class="space-y-2 rounded-lg bg-slate-50 p-2.5">
                     <div class="flex items-center gap-2">
-                        <input :name="`removed_devices[${index}][name]`" x-model="device.name" list="removed-device-names" class="input flex-1" required maxlength="150" placeholder="Jenis alat, mis. Modem ZTE F609, HTB, Adaptor 12V">
+                        <select :name="`removed_devices[${index}][item]`" x-model="device.item" class="input flex-1">
+                            <option value="">Lainnya (tidak ada di daftar)</option>
+                            @foreach ($removableItems->groupBy(fn ($item) => $item->category?->name ?? 'Tanpa kategori')->sortKeys() as $category => $items)
+                                <optgroup label="{{ $category }}">
+                                    @foreach ($items as $item)
+                                        <option value="{{ $item->code }}">{{ $item->name }} ({{ $item->code }})</option>
+                                    @endforeach
+                                </optgroup>
+                            @endforeach
+                        </select>
                         <button type="button" x-show="devices.length > 1" @click="devices.splice(index, 1)" class="shrink-0 text-xs font-semibold text-slate-400 hover:text-rose-600">Hapus</button>
                     </div>
-                    <div class="grid grid-cols-2 gap-2">
-                        <input :name="`removed_devices[${index}][serial]`" x-model="device.serial" class="input font-mono" maxlength="100" placeholder="SN (opsional)">
-                        <input :name="`removed_devices[${index}][mac]`" x-model="device.mac" class="input font-mono" maxlength="30" placeholder="MAC (opsional)">
+                    <input x-show="! device.item" :name="`removed_devices[${index}][name]`" x-model="device.name" :required="! device.item" :disabled="!! device.item"
+                        class="input" maxlength="150" placeholder="Nama alat, mis. Router TP-Link, Adaptor 12V">
+
+                    {{-- An item tracked by SN needs its SN; anything else may still have one. --}}
+                    <div class="grid gap-2" :class="items[device.item]?.mac || ! device.item ? 'grid-cols-2' : 'grid-cols-1'">
+                        <input :name="`removed_devices[${index}][serial]`" x-model="device.serial" :required="!! items[device.item]?.serial" class="input font-mono" maxlength="100"
+                            :placeholder="items[device.item]?.serial ? 'SN (wajib)' : 'SN (jika ada)'">
+                        <input x-show="items[device.item]?.mac || ! device.item" :name="`removed_devices[${index}][mac]`" x-model="device.mac" class="input font-mono" maxlength="30" placeholder="MAC (opsional)">
                     </div>
-                    <div class="grid grid-cols-3 gap-2">
-                        <select :name="`removed_devices[${index}][condition]`" x-model="device.condition" class="input col-span-2">
+                    <div class="grid gap-2" :class="items[device.item]?.serial ? 'grid-cols-1' : 'grid-cols-3'">
+                        <select :name="`removed_devices[${index}][condition]`" x-model="device.condition" class="input" :class="items[device.item]?.serial ? '' : 'col-span-2'">
                             @foreach (App\Models\RemovedDevice::FIELD_CONDITIONS as $value => $label)
                                 <option value="{{ $value }}">Kondisi: {{ $label }}</option>
                             @endforeach
                         </select>
-                        <input type="number" min="1" max="1000" :name="`removed_devices[${index}][quantity]`" x-model="device.quantity" class="input" title="Jumlah">
+                        <input x-show="! items[device.item]?.serial" type="number" min="1" max="1000" :name="`removed_devices[${index}][quantity]`" x-model="device.quantity" class="input" title="Jumlah">
                     </div>
                     <input :name="`removed_devices[${index}][notes]`" x-model="device.notes" class="input" maxlength="255" placeholder="Catatan (opsional), mis. adaptor ikut dicabut">
+                    <label class="block text-xs text-slate-500">
+                        Foto alat (opsional, maks. 3), mis. label SN atau kondisi fisik
+                        <input type="file" :name="`removed_devices[${index}][photos][]`" accept="image/*" multiple
+                            @change="if ($event.target.files.length > 3) { alert('Maksimal 3 foto per alat'); $event.target.value = '' }"
+                            class="mt-1 block w-full text-xs file:mr-2 file:rounded-md file:border-0 file:bg-indigo-50 file:px-3 file:py-1.5 file:font-semibold file:text-indigo-700">
+                    </label>
                 </div>
             </template>
-            <button type="button" x-show="devices.length < 10" @click="devices.push({ ...blank })" class="btn-secondary w-full text-sm">
+            <button type="button" x-show="devices.length < 10" @click="devices.push({ ...blank, uid: next++ })" class="btn-secondary w-full text-sm">
                 + Tambah alat lain
             </button>
         </div>
     </template>
     <x-field-error name="removed_devices" />
-    {{-- Suggestions only: anything can be typed. Modem types first, then common devices, then the item master
-         (cable is left out: it is not taken back). --}}
-    @php
-        $deviceNames = collect($modemSuggestions ?? [])
-            ->concat(['Router', 'Access Point', 'HTB', 'Adaptor', 'Switch', 'Splitter', 'ODP'])
-            ->concat(App\Models\Item::query()->where('active', true)->where(fn ($q) => $q->whereNull('kind')->orWhere('kind', '!=', App\Enums\ItemKind::KABEL->value))->orderBy('name')->pluck('name'))
-            ->unique(fn ($name) => mb_strtolower($name))->values();
-    @endphp
-    <datalist id="removed-device-names">
-        @foreach ($deviceNames as $suggestion)
-            <option value="{{ $suggestion }}"></option>
-        @endforeach
-    </datalist>
+    @if ($removedError)
+        <p class="mt-1 text-xs text-rose-600">{{ $removedError }}</p>
+    @endif
 </div>

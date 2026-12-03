@@ -52,6 +52,19 @@ class Ticket extends Model
         });
         static::deleted(fn () => TelegramTicketList::queueRefresh());
 
+        // The customer's modem stays with them: a new ticket (or one moved to another customer ID) starts
+        // with it, and a modem typed on their latest ticket replaces it. Clearing it on a ticket keeps it.
+        static::saving(function (Ticket $ticket) {
+            if (! $ticket->modem && $ticket->customer_id && (! $ticket->exists || $ticket->isDirty('customer_id'))) {
+                $ticket->modem = Customer::query()->withCode($ticket->customer_id)->value('modem');
+            }
+        });
+        static::saved(function (Ticket $ticket) {
+            if ($ticket->modem && $ticket->customer_id && ($ticket->wasRecentlyCreated || $ticket->wasChanged(['modem', 'customer_id']))) {
+                $ticket->rememberModem();
+            }
+        });
+
         // created/updated rather than saved: wasRecentlyCreated stays true for later saves in the same request.
         static::created(fn (Ticket $ticket) => app(TicketNotifier::class)->statusChanged($ticket, auth()->user()));
         static::updated(function (Ticket $ticket) {
@@ -76,6 +89,20 @@ class Ticket extends Model
             'odp_longitude' => 'float',
             'odp_distance' => 'integer',
         ];
+    }
+
+    /**
+     * Keep this ticket's modem on the customer, unless a newer ticket of theirs already records another.
+     */
+    private function rememberModem(): void
+    {
+        $customer = Customer::query()->withCode($this->customer_id)->first();
+        $newer = static::query()->where('customer_id', $this->customer_id)->where('id', '>', $this->id)
+            ->whereNotNull('modem')->where('modem', '!=', '')->exists();
+
+        if ($customer && ! $newer && $customer->modem !== $this->modem) {
+            $customer->update(['modem' => $this->modem]);
+        }
     }
 
     public function isInstallation(): bool

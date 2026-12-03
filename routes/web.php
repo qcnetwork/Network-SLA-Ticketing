@@ -16,18 +16,18 @@ use App\Http\Controllers\ModemTypeController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PartnerController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\RemovedDeviceController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SaleController;
 use App\Http\Controllers\ServicePackageController;
 use App\Http\Controllers\SettingController;
+use App\Http\Controllers\StockAdjustmentController;
+use App\Http\Controllers\StockPickupController;
 use App\Http\Controllers\TicketCategoryController;
 use App\Http\Controllers\TicketController;
 use App\Http\Controllers\TicketShareController;
 use App\Http\Controllers\TrackingController;
 use App\Http\Controllers\UserController;
-use App\Http\Controllers\RemovedDeviceController;
-use App\Http\Controllers\StockAdjustmentController;
-use App\Http\Controllers\StockPickupController;
 use App\Http\Controllers\WarehouseController;
 use Illuminate\Support\Facades\Route;
 
@@ -165,6 +165,7 @@ Route::middleware('auth')->group(function () {
     Route::middleware('role:GUDANG,SPV,HELPDESK,TEKNISI')->group(function () {
         Route::get('/gudang/cabutan', [RemovedDeviceController::class, 'index'])->name('removed-devices.index');
         Route::get('/gudang/cabutan/export', [RemovedDeviceController::class, 'export'])->name('removed-devices.export');
+        Route::get('/gudang/cabutan/{removedDevice}/foto/{attachment}', [RemovedDeviceController::class, 'photo'])->name('removed-devices.photo');
     });
     Route::middleware('role:GUDANG,SPV')->group(function () {
         Route::post('/gudang/cabutan/{removedDevice}/terima', [RemovedDeviceController::class, 'receive'])->name('removed-devices.receive');

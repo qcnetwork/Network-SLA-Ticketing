@@ -112,10 +112,20 @@
                         @endif
                     </div>
                 </div>
-                @if ($device->item || $device->check_notes)
+                @php($stocked = $device->status === RemovedDeviceStatus::LAYAK && $device->item)
+                @if ($stocked || $device->check_notes)
                     <p class="mt-2 rounded-lg bg-slate-50 px-3 py-1.5 text-xs text-slate-600">
-                        {{ collect([$device->item ? "Masuk stok Gudang Utama sebagai {$device->item->code} {$device->item->name} (bekas)" : null, $device->check_notes])->filter()->implode(' · ') }}
+                        {{ collect([$stocked ? "Masuk stok Gudang Utama sebagai {$device->item->code} {$device->item->name} (bekas)" : null, $device->check_notes])->filter()->implode(' · ') }}
                     </p>
+                @endif
+                @if ($device->photos->isNotEmpty())
+                    <div class="mt-2 flex flex-wrap gap-2">
+                        @foreach ($device->photos as $photo)
+                            <a href="{{ route('removed-devices.photo', [$device, $photo]) }}" target="_blank" rel="noopener">
+                                <img src="{{ route('removed-devices.photo', [$device, $photo]) }}" alt="Foto {{ $device->name }}" loading="lazy" class="h-16 w-16 rounded-lg border border-slate-200 object-cover">
+                            </a>
+                        @endforeach
+                    </div>
                 @endif
 
                 @if ($canHandle && $device->status === RemovedDeviceStatus::DIBAWA)
@@ -148,7 +158,7 @@
                             </label>
                         </div>
                         <div x-show="result === 'layak'" class="grid gap-2 sm:grid-cols-3">
-                            <input name="item" list="removed-device-items" class="input sm:col-span-3" placeholder="Masuk stok sebagai barang… (cari kode / nama di Master Barang)" :required="result === 'layak'">
+                            <input name="item" list="removed-device-items" value="{{ $device->item ? "{$device->item->code} · {$device->item->name}" : '' }}" class="input sm:col-span-3" placeholder="Masuk stok sebagai barang… (cari kode / nama di Master Barang)" :required="result === 'layak'">
                             <input name="serial_number" value="{{ $device->serial_number }}" class="input font-mono" maxlength="100" placeholder="SN (wajib untuk barang ber-SN)">
                             <input name="mac" value="{{ $device->formattedMac() }}" class="input font-mono" maxlength="30" placeholder="MAC (opsional)">
                         </div>

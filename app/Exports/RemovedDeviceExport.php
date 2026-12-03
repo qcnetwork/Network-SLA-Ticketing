@@ -2,6 +2,7 @@
 
 namespace App\Exports;
 
+use App\Enums\RemovedDeviceStatus;
 use App\Models\RemovedDevice;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromArray;
@@ -64,7 +65,7 @@ class RemovedDeviceExport extends StringValueBinder implements FromArray, Should
                 $device->receiver?->name ?? '',
                 $date($device->checked_at),
                 $device->checker?->name ?? '',
-                $device->item ? "{$device->item->code} {$device->item->name}" : '',
+                $device->status === RemovedDeviceStatus::LAYAK && $device->item ? "{$device->item->code} {$device->item->name}" : '',
                 $device->check_notes ?? '',
             ])->all(),
         ];

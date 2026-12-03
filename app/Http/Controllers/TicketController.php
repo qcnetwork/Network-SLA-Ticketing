@@ -261,7 +261,10 @@ class TicketController extends Controller
             // The repair resume must say whether anything was taken off the customer; what it was is typed by hand.
             'removed_any' => [Rule::requiredIf($action === TicketAction::LAPOR_PERBAIKAN_SELESAI), 'nullable', Rule::in(['ya', 'tidak'])],
             'removed_devices' => ['nullable', 'array', 'max:10'],
+            'removed_devices.*.item' => ['nullable', 'string', 'max:200'],
             'removed_devices.*.name' => ['nullable', 'string', 'max:150'],
+            'removed_devices.*.photos' => ['nullable', 'array', 'max:3'],
+            'removed_devices.*.photos.*' => DocumentationPhotoStore::rules()['photos.*'],
             'removed_devices.*.serial' => ['nullable', 'string', 'max:100'],
             'removed_devices.*.mac' => ['nullable', 'string', 'max:30'],
             'removed_devices.*.quantity' => ['nullable', 'integer', 'min:1', 'max:1000'],

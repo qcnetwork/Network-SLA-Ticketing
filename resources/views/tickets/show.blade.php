@@ -400,12 +400,14 @@
                         @endif
                     </div>
 
-                    <form method="POST" action="{{ $actionUrl(A::SELESAI_REMOTE) }}" x-show="mode === 'remote'" class="space-y-3"
+                    <form method="POST" action="{{ $actionUrl(A::SELESAI_REMOTE) }}" enctype="multipart/form-data" x-show="mode === 'remote'" class="space-y-3"
                         data-confirm="Tandai selesai remote? Tiket lanjut ke Menunggu Konfirmasi pelanggan.">
                         @csrf
                         <input type="hidden" name="modem" :value="modem">
                         <label class="label" for="remote_notes">Tindakan yang dilakukan</label>
                         <textarea id="remote_notes" name="notes" rows="3" class="input" placeholder="Reboot ONT, reset modem, clear MAC, dll"></textarea>
+                        {{-- Screenshots of the remote check (redaman, status ONT) go in with the result, not as a separate note. --}}
+                        <x-photo-input id="remote_photos" label="Dokumentasi (opsional)" />
                         <button class="btn-success w-full"><i data-lucide="zap" class="h-4 w-4"></i>Selesai Remote</button>
                     </form>
 

@@ -6,6 +6,7 @@ use App\Enums\RemovedDeviceStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * A device taken off a customer (alat cabutan), from the technician's report to the warehouse's check.
@@ -65,6 +66,12 @@ class RemovedDevice extends Model
     public function serialUnit(): BelongsTo
     {
         return $this->belongsTo(SerialUnit::class);
+    }
+
+    /** Photos the technician took of the device when reporting it. */
+    public function photos(): HasMany
+    {
+        return $this->hasMany(TicketAttachment::class)->orderBy('id');
     }
 
     /** Still with the technician past the deadline. */

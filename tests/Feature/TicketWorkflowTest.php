@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\Role;
 use App\Enums\TicketPriority;
 use App\Enums\TicketStatus;
+use App\Models\Customer;
 use App\Models\TelegramLog;
 use App\Models\Ticket;
 use App\Models\TicketAttachment;
@@ -184,6 +185,33 @@ class TicketWorkflowTest extends TestCase
         $this->act($this->cs, $ticket, 'KONFIRMASI_TERKENDALA');
         $this->act($this->helpdesk, $ticket, 'SELESAI_REMOTE', ['notes' => 'Reboot', 'modem' => ''])->assertSessionHasNoErrors();
         $this->assertSame('ZTE F609', $ticket->fresh()->modem);
+    }
+
+    public function test_the_customer_keeps_their_modem_for_the_next_ticket_until_it_changes(): void
+    {
+        $first = $this->createTicket(['customer_id' => 'PLG-77']);
+        $this->act($this->helpdesk, $first, 'KLAIM_HELPDESK');
+        $this->act($this->helpdesk, $first, 'SELESAI_REMOTE', ['notes' => 'Reboot', 'modem' => 'ZTE F609'])->assertSessionHasNoErrors();
+        $this->assertSame('ZTE F609', Customer::query()->withCode('PLG-77')->value('modem'));
+
+        // The next complaint starts with the modem already filled in; the ID matches ignoring case.
+        $second = $this->createTicket(['customer_id' => 'plg-77']);
+        $this->assertSame('ZTE F609', $second->modem);
+        $this->actingAs($this->helpdesk)->get("/tickets/{$second->ticket_number}")->assertSee('ZTE F609');
+
+        // Replaced on site: the new one stays with the customer from now on.
+        $this->act($this->helpdesk, $second, 'KLAIM_HELPDESK');
+        $this->act($this->helpdesk, $second, 'SELESAI_REMOTE', ['notes' => 'Ganti ONT', 'modem' => 'Huawei HG8245H'])->assertSessionHasNoErrors();
+        $this->assertSame('Huawei HG8245H', Customer::query()->withCode('PLG-77')->value('modem'));
+        $this->assertSame('Huawei HG8245H', $this->createTicket(['customer_id' => 'PLG-77'])->modem);
+
+        // Correcting the old ticket later does not bring the replaced modem back.
+        $this->actingAs($this->helpdesk)->put("/tickets/{$first->ticket_number}/handling", ['modem' => 'ZTE F660', 'remote_resolution_notes' => 'Reboot']);
+        $this->assertSame('ZTE F660', $first->fresh()->modem);
+        $this->assertSame('Huawei HG8245H', Customer::query()->withCode('PLG-77')->value('modem'));
+
+        // Another customer starts empty.
+        $this->assertNull($this->createTicket(['customer_id' => 'PLG-88'])->modem);
     }
 
     public function test_invalid_transitions_are_rejected(): void
@@ -374,6 +402,24 @@ class TicketWorkflowTest extends TestCase
         $this->assertDatabaseMissing('ticket_histories', ['ticket_id' => $ticket->id]);
         $this->assertDatabaseMissing('ticket_attachments', ['ticket_id' => $ticket->id]);
         Storage::disk(TicketAttachment::DISK)->assertMissing($photoPath);
+    }
+
+    public function test_remote_resolution_takes_its_documentation_along(): void
+    {
+        Storage::fake(TicketAttachment::DISK);
+        $ticket = $this->createTicket();
+        $this->act($this->helpdesk, $ticket, 'KLAIM_HELPDESK');
+
+        $this->actingAs($this->helpdesk)->get("/tickets/{$ticket->ticket_number}")->assertOk()->assertSee('remote_photos');
+        $this->act($this->helpdesk, $ticket, 'SELESAI_REMOTE', [
+            'notes' => 'Reboot ONT, redaman -21 dBm',
+            'photos' => [UploadedFile::fake()->image('redaman.jpg')],
+        ])->assertSessionHasNoErrors();
+
+        $history = $ticket->fresh()->histories->last();
+        $this->assertSame('SELESAI_REMOTE', $history->action->value);
+        $this->assertSame(['redaman.jpg'], $history->attachments->pluck('original_name')->all());
+        Storage::disk(TicketAttachment::DISK)->assertExists($history->attachments->first()->path);
     }
 
     public function test_documentation_note_stores_photos_privately_without_telegram(): void

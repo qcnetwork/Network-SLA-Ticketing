@@ -11,6 +11,7 @@ use App\Models\SerialUnit;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Notifications\InAppNotification;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -24,15 +25,17 @@ use Illuminate\Validation\ValidationException;
  */
 class RemovedDeviceService
 {
-    public function __construct(private InventoryService $inventory, private CustomerMaterialService $customers) {}
+    public function __construct(private InventoryService $inventory, private CustomerMaterialService $customers, private DocumentationPhotoStore $photos) {}
 
     /**
-     * @param  array<array{name?: ?string, serial?: ?string, mac?: ?string, quantity?: mixed, condition?: ?string, notes?: ?string}>  $lines
+     * @param  array<array{item?: ?string, name?: ?string, serial?: ?string, mac?: ?string, quantity?: mixed, condition?: ?string, notes?: ?string, photos?: array<UploadedFile>}>  $lines
      * @return Collection<int, string> one line per device, for the ticket history
      */
     public function recordFromResume(Ticket $ticket, array $lines, User $actor): Collection
     {
-        $lines = collect($lines)->filter(fn ($line) => trim((string) ($line['name'] ?? '')) !== '')->values();
+        $lines = collect($lines)
+            ->filter(fn ($line) => trim((string) ($line['item'] ?? '')) !== '' || trim((string) ($line['name'] ?? '')) !== '')
+            ->values();
         if ($lines->isEmpty()) {
             throw ValidationException::withMessages(['removed_devices' => 'Isi alat yang dicabut, atau pilih "Tidak ada"']);
         }
@@ -40,7 +43,16 @@ class RemovedDeviceService
         $holder = $actor->role === Role::TEKNISI ? $actor : ($ticket->technicians()->orderBy('name')->first() ?? $actor);
 
         return DB::transaction(fn () => $lines->map(function (array $line) use ($ticket, $actor, $holder) {
+            // Picked from the warehouse's Master Barang; "Lainnya" leaves the item out and the name typed.
+            $item = filled($line['item'] ?? null) ? $this->inventory->findItem($line['item'], 'removed_devices') : null;
+            $name = $item?->name ?? trim((string) ($line['name'] ?? ''));
+            if ($name === '') {
+                throw ValidationException::withMessages(['removed_devices' => 'Tulis nama alat yang dicabut']);
+            }
             $serial = SerialUnit::normalizeSerial($line['serial'] ?? '') ?: null;
+            if ($item?->tracks_serial && ! $serial) {
+                throw ValidationException::withMessages(['removed_devices' => "Isi SN untuk alat cabutan {$item->name}"]);
+            }
             $macRaw = trim((string) ($line['mac'] ?? ''));
             $mac = SerialUnit::normalizeMac($macRaw);
             if ($macRaw !== '' && $mac === null) {
@@ -54,10 +66,12 @@ class RemovedDeviceService
                 'customer_name' => mb_substr((string) $ticket->customer_name, 0, 150) ?: null,
                 'technician_id' => $holder->id,
                 'reported_by' => $actor->id,
-                'name' => mb_substr(trim($line['name']), 0, 150),
+                'name' => mb_substr($name, 0, 150),
+                // The warehouse's check starts from this item; it may still pick another.
+                'item_id' => $item?->id,
                 'serial_number' => $serial ? mb_substr($serial, 0, 100) : null,
                 'mac' => $mac,
-                'quantity' => max(1, min(1000, (int) ($line['quantity'] ?? 1))),
+                'quantity' => $item?->tracks_serial ? 1 : max(1, min(1000, (int) ($line['quantity'] ?? 1))),
                 'field_condition' => $condition,
                 'notes' => ($notes = trim((string) ($line['notes'] ?? ''))) !== '' ? mb_substr($notes, 0, 255) : null,
                 'status' => RemovedDeviceStatus::DIBAWA,
@@ -65,6 +79,9 @@ class RemovedDeviceService
                 'serial_unit_id' => $serial ? SerialUnit::query()->where('serial_number', $serial)->value('id') : null,
             ]);
             $this->leaveCustomer($device, $ticket, $actor, $holder);
+            foreach ($line['photos'] ?? [] as $photo) {
+                $this->photos->store($photo, $actor, ['ticket_id' => $ticket->id, 'removed_device_id' => $device->id]);
+            }
 
             return $device->describe();
         }));

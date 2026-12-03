@@ -13,6 +13,7 @@ use App\Models\Incident;
 use App\Models\RemovedDevice;
 use App\Models\Setting;
 use App\Models\Ticket;
+use App\Models\TicketAttachment;
 use App\Models\User;
 use App\Support\GeoLocation;
 use App\Support\PhoneNumber;
@@ -510,6 +511,11 @@ class TicketWorkflowService
             foreach ($photos as $photo) {
                 $this->photoStore->store($photo, $actor, ['ticket_id' => $ticket->id, 'ticket_history_id' => $history->id]);
             }
+            // Photos of removed devices, stored with each device before the history existed, show in this resume too.
+            if ($action === TicketAction::LAPOR_PERBAIKAN_SELESAI) {
+                TicketAttachment::query()->where('ticket_id', $ticket->id)->whereNull('ticket_history_id')
+                    ->whereNotNull('removed_device_id')->update(['ticket_history_id' => $history->id]);
+            }
 
             return [$ticket, $previous, $description];
         });
@@ -870,6 +876,10 @@ class TicketWorkflowService
             ?? new Customer(['code' => $ticket->customer_id]);
 
         $customer->fill(['name' => $ticket->customer_name, 'phone' => $ticket->customer_phone]);
+        // The ticket already started from the customer's modem, so one it has is the newest known.
+        if ($ticket->modem) {
+            $customer->fill(['modem' => $ticket->modem]);
+        }
         // A ticket without a pin never wipes the customer's pin, and the bare "lat, lng" the form starts
         // with for a customer who has one does not replace their written address.
         if ($ticket->hasLocation()) {
