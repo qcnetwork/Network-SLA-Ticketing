@@ -34,6 +34,7 @@ class IncidentWorkflowService
         TicketStatus::ANTRIAN_TEKNISI,
         TicketStatus::PERBAIKAN,
         TicketStatus::CEK_ULANG,
+        TicketStatus::PENDING,
     ];
 
     public function __construct(

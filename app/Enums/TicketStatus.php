@@ -10,6 +10,9 @@ enum TicketStatus: string
     // The customer is still having trouble after a repair: back with Helpdesk. Kept beside Helpdesk Cek on the
     // board (case order is board order) so the helpdesk does not miss it at the far end.
     case CEK_ULANG = 'CEK_ULANG';
+    // On hold for a while: the team has to coordinate first, or the customer has to follow up. Helpdesk
+    // leaves a note saying what it waits on, and picks the ticket up again from here.
+    case PENDING = 'PENDING';
     // Needs a site visit, but no technician is free yet; waits here until Helpdesk assigns one.
     case ANTRIAN_TEKNISI = 'ANTRIAN_TEKNISI';
     case PERBAIKAN = 'PERBAIKAN';
@@ -80,6 +83,7 @@ enum TicketStatus: string
             self::GAMAS => 'Gangguan Massal',
             self::MENUNGGU_KONFIRMASI => 'Menunggu Konfirmasi',
             self::CEK_ULANG => 'Cek Ulang',
+            self::PENDING => 'Pending',
             self::TUTUP => 'Tutup / Selesai',
             self::PSB_CEK_LOKASI => 'Cek Lokasi',
             self::PSB_ANTRIAN_SURVEY => 'Antrian Survey',
@@ -103,6 +107,7 @@ enum TicketStatus: string
             self::GAMAS => '📡 GANGGUAN MASSAL (GAMAS)',
             self::MENUNGGU_KONFIRMASI => '🟣 MENUNGGU KONFIRMASI CS',
             self::CEK_ULANG => '🔄 CEK ULANG (TERKENDALA)',
+            self::PENDING => '⏸️ PENDING (KOORDINASI / FOLLOW-UP)',
             self::TUTUP => '✅ TIKET SELESAI & DITUTUP',
             self::PSB_CEK_LOKASI => '📍 PSB · CEK LOKASI',
             self::PSB_ANTRIAN_SURVEY => '⏳ PSB · ANTRIAN SURVEY',
@@ -126,6 +131,7 @@ enum TicketStatus: string
             self::GAMAS => 'radio-tower',
             self::MENUNGGU_KONFIRMASI => 'message-square',
             self::CEK_ULANG => 'refresh-cw',
+            self::PENDING => 'pause-circle',
             self::TUTUP => 'check-circle-2',
             self::PSB_CEK_LOKASI => 'map-pin',
             self::PSB_ANTRIAN_SURVEY => 'hourglass',
@@ -149,6 +155,7 @@ enum TicketStatus: string
             self::GAMAS => 'bg-red-100 text-red-800 border-red-300',
             self::MENUNGGU_KONFIRMASI => 'bg-purple-100 text-purple-800 border-purple-300',
             self::CEK_ULANG => 'bg-rose-100 text-rose-800 border-rose-300',
+            self::PENDING => 'bg-indigo-100 text-indigo-800 border-indigo-300',
             self::TUTUP => 'bg-emerald-100 text-emerald-800 border-emerald-300',
             self::PSB_CEK_LOKASI => 'bg-cyan-100 text-cyan-800 border-cyan-300',
             self::PSB_ANTRIAN_SURVEY => 'bg-amber-100 text-amber-800 border-amber-300',
@@ -172,6 +179,7 @@ enum TicketStatus: string
             self::GAMAS => 'border-t-red-600',
             self::MENUNGGU_KONFIRMASI => 'border-t-purple-500',
             self::CEK_ULANG => 'border-t-rose-500',
+            self::PENDING => 'border-t-indigo-500',
             self::TUTUP => 'border-t-emerald-500',
             self::PSB_CEK_LOKASI => 'border-t-cyan-500',
             self::PSB_ANTRIAN_SURVEY => 'border-t-amber-400',

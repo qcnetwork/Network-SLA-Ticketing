@@ -30,6 +30,8 @@ class TicketNotifier
                 : $this->toRole(Role::CS, $notice("Tiket baru dibuat{$who}, menunggu diproses CS.", 'headset'), $actor),
             TicketStatus::ANTRIAN_HELPDESK => $this->toRole(Role::HELPDESK, $notice("Masuk Antrian Helpdesk{$who}.", 'clock'), $actor),
             TicketStatus::CEK_ULANG => $this->toRole(Role::HELPDESK, $notice('Pelanggan masih terkendala, perlu cek ulang.', 'refresh-cw'), $actor),
+            // CS keeps the customer posted while the ticket waits.
+            TicketStatus::PENDING => $this->toRoles([Role::HELPDESK, Role::CS], $notice("Tiket di-pending{$who}: {$ticket->pending_notes}", 'pause-circle'), $actor),
             TicketStatus::ANTRIAN_TEKNISI => $this->toRole(Role::CS, $notice('Perlu kunjungan teknisi, sedang menunggu jadwal. Kabari pelanggan.', 'hourglass'), $actor),
             TicketStatus::PERBAIKAN => $this->repairStarted($ticket, $actor, $notice),
             TicketStatus::MENUNGGU_KONFIRMASI => $this->toRole(Role::CS, $notice('Sudah diperbaiki, siap dikonfirmasi ke pelanggan.', 'message-square'), $actor),
@@ -59,7 +61,8 @@ class TicketNotifier
         };
         $this->send($technicians, new InAppNotification(
             "{$ticket->ticket_number} · {$ticket->customer_name}",
-            "Anda ditugaskan {$task}".($ticket->customer_address ? ": {$ticket->customer_address}" : '.'),
+            "Anda ditugaskan {$task}".($ticket->customer_address ? ": {$ticket->customer_address}" : '.')
+                .(! $ticket->isInstallation() && $ticket->visit_action ? " Tugas: {$ticket->visit_action}" : ''),
             self::path('tickets.show', $ticket),
             'wrench',
         ), $actor);

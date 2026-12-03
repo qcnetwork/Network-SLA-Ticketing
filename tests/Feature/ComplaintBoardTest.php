@@ -42,11 +42,11 @@ class ComplaintBoardTest extends TestCase
         return array_map(fn (TicketStatus $status) => $status->value, $response->viewData('boardStatuses'));
     }
 
-    public function test_cek_ulang_sits_right_after_helpdesk_cek_so_helpdesk_sees_it(): void
+    public function test_cek_ulang_and_pending_sit_right_after_helpdesk_cek_so_helpdesk_sees_them(): void
     {
         $this->actingAs($this->userWithRole(Role::SPV));
         $this->assertSame(
-            ['PROSES_CS', 'ANTRIAN_HELPDESK', 'HELPDESK_CEK', 'CEK_ULANG', 'ANTRIAN_TEKNISI', 'PERBAIKAN', 'GAMAS', 'MENUNGGU_KONFIRMASI', 'TUTUP'],
+            ['PROSES_CS', 'ANTRIAN_HELPDESK', 'HELPDESK_CEK', 'CEK_ULANG', 'PENDING', 'ANTRIAN_TEKNISI', 'PERBAIKAN', 'GAMAS', 'MENUNGGU_KONFIRMASI', 'TUTUP'],
             $this->boardColumns($this->get('/komplain')),
         );
     }

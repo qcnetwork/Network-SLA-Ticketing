@@ -83,6 +83,7 @@ class Ticket extends Model
             'repair_started_at' => 'datetime',
             'resolved_at' => 'datetime',
             'closed_at' => 'datetime',
+            'pending_at' => 'datetime',
             'latitude' => 'float',
             'longitude' => 'float',
             'odp_latitude' => 'float',

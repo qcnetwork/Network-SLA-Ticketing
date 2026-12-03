@@ -216,6 +216,8 @@ Filter bisa digabung, mis. `/tickets?kind=GANGGUAN&open=1&customer_id=202501058`
   },
   "installation": null,
   "incident": null,
+  "visit": { "reason": "Redaman -31 dBm dari OLT", "action": "Cek konektor ODP tiang 14, ganti patchcord bila rusak" },
+  "pending": null,
   "helpdesk": "Andi",
   "technicians": ["Budi", "Tim Baim"],
   "repair_started_at": "2026-12-03T09:30:00+07:00",
@@ -234,6 +236,8 @@ Filter bisa digabung, mis. `/tickets?kind=GANGGUAN&open=1&customer_id=202501058`
 | `priority` | `TINGGI`, `SEDANG`, `RENDAH` |
 | `installation` | Hanya untuk PSB: `package`, `sales`, `odp`, `odp_latitude`, `odp_longitude`, `odp_distance` (meter). `null` untuk gangguan |
 | `incident` | Nomor gamas bila tiket masuk gangguan massal |
+| `visit` | Brief kunjungan dari Helpdesk: `reason` (kenapa teknisi perlu datang) dan `action` (yang dikerjakan di lokasi). `null` bila belum pernah dieskalasi ke teknisi |
+| `pending` | Hanya saat status `PENDING`: `notes` (alasan / yang ditunggu) dan `since`. Selain itu `null` |
 | `helpdesk` | Helpdesk yang menangani |
 | `technicians` | Nama teknisi yang ditugaskan |
 
@@ -389,10 +393,11 @@ Semua status tiket: `value`, `label`, `kind` (`GANGGUAN`/`PSB`), `is_final`.
 | `ANTRIAN_HELPDESK` | Antrian Helpdesk | `PSB_ANTRIAN_SURVEY` | Antrian Survey |
 | `HELPDESK_CEK` | Helpdesk Cek | `PSB_SURVEY` | Survey (Teknisi) |
 | `CEK_ULANG` | Cek Ulang | `PSB_ANTRIAN_PASANG` | Antrian Pasang |
-| `ANTRIAN_TEKNISI` | Antrian Teknisi | `PSB_PEMASANGAN` | Pemasangan (Teknisi) |
-| `PERBAIKAN` | Perbaikan (Teknisi) | `PSB_KONFIRMASI` | Konfirmasi Aktif |
-| `GAMAS` | Gangguan Massal | `PSB_SELESAI` | Selesai / Aktif (final) |
-| `MENUNGGU_KONFIRMASI` | Menunggu Konfirmasi | `PSB_BATAL` | Batal (final) |
+| `PENDING` | Pending | `PSB_PEMASANGAN` | Pemasangan (Teknisi) |
+| `ANTRIAN_TEKNISI` | Antrian Teknisi | `PSB_KONFIRMASI` | Konfirmasi Aktif |
+| `PERBAIKAN` | Perbaikan (Teknisi) | `PSB_SELESAI` | Selesai / Aktif (final) |
+| `GAMAS` | Gangguan Massal | `PSB_BATAL` | Batal (final) |
+| `MENUNGGU_KONFIRMASI` | Menunggu Konfirmasi | | |
 | `TUTUP` | Tutup / Selesai (final) | | |
 
 ### `GET /reference/ticket-categories`

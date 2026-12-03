@@ -30,8 +30,8 @@ class ComplaintBoardController extends Controller
      * Supervisors oversee everything, so their focus is the whole board.
      */
     public const ROLE_FOCUS = [
-        'CS' => ['PROSES_CS', 'ANTRIAN_TEKNISI', 'PERBAIKAN', 'MENUNGGU_KONFIRMASI'],
-        'HELPDESK' => ['ANTRIAN_HELPDESK', 'HELPDESK_CEK', 'CEK_ULANG', 'ANTRIAN_TEKNISI', 'PERBAIKAN', 'GAMAS'],
+        'CS' => ['PROSES_CS', 'PENDING', 'ANTRIAN_TEKNISI', 'PERBAIKAN', 'MENUNGGU_KONFIRMASI'],
+        'HELPDESK' => ['ANTRIAN_HELPDESK', 'HELPDESK_CEK', 'CEK_ULANG', 'PENDING', 'ANTRIAN_TEKNISI', 'PERBAIKAN', 'GAMAS'],
     ];
 
     public function __invoke(Request $request): View

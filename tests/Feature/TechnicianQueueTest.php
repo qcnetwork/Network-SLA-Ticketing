@@ -14,6 +14,9 @@ class TechnicianQueueTest extends TestCase
 {
     use RefreshDatabase;
 
+    /** Helpdesk's brief that every escalation to a site visit carries. */
+    private const VISIT = ['visit_reason' => 'Redaman tinggi dari OLT', 'visit_action' => 'Cek konektor ODP'];
+
     private User $cs;
 
     private User $helpdesk;
@@ -47,9 +50,9 @@ class TechnicianQueueTest extends TestCase
         $ticket = $this->checkedTicket();
         $this->actingAs($this->helpdesk)->get("/tickets/{$ticket->ticket_number}")->assertSee('Masukkan Antrian Teknisi');
 
-        $this->act($this->helpdesk, $ticket, 'ANTRI_TEKNISI')->assertSessionHasErrors('notes');
-        $this->act($this->cs, $ticket, 'ANTRI_TEKNISI', ['notes' => 'x'])->assertForbidden();
-        $this->act($this->helpdesk, $ticket, 'ANTRI_TEKNISI', ['notes' => 'LOS merah, perlu cek ODP', 'modem' => 'ZTE F609'])->assertSessionHasNoErrors();
+        $this->act($this->helpdesk, $ticket, 'ANTRI_TEKNISI', ['notes' => 'x'])->assertSessionHasErrors(['visit_reason', 'visit_action']);
+        $this->act($this->cs, $ticket, 'ANTRI_TEKNISI', self::VISIT + ['notes' => 'x'])->assertForbidden();
+        $this->act($this->helpdesk, $ticket, 'ANTRI_TEKNISI', self::VISIT + ['notes' => 'LOS merah, perlu cek ODP', 'modem' => 'ZTE F609'])->assertSessionHasNoErrors();
 
         $ticket->refresh();
         $this->assertSame(TicketStatus::ANTRIAN_TEKNISI, $ticket->status);
@@ -74,8 +77,8 @@ class TechnicianQueueTest extends TestCase
     public function test_queued_ticket_is_assigned_later_and_counts_for_the_technician(): void
     {
         $ticket = $this->checkedTicket();
-        $this->act($this->helpdesk, $ticket, 'ANTRI_TEKNISI', ['notes' => 'Perlu cek lokasi']);
-        $this->act($this->helpdesk, $ticket, 'ANTRI_TEKNISI', ['notes' => 'lagi'])->assertSessionHasErrors('action');
+        $this->act($this->helpdesk, $ticket, 'ANTRI_TEKNISI', self::VISIT + ['notes' => 'Perlu cek lokasi']);
+        $this->act($this->helpdesk, $ticket, 'ANTRI_TEKNISI', self::VISIT + ['notes' => 'lagi'])->assertSessionHasErrors('action');
 
         $this->act($this->helpdesk, $ticket, 'PERLU_TEKNISI', ['technician_ids' => [$this->technician->id], 'notes' => 'Besok pagi'])
             ->assertSessionHasNoErrors();
@@ -93,22 +96,48 @@ class TechnicianQueueTest extends TestCase
     public function test_queued_ticket_can_still_be_fixed_remotely(): void
     {
         $ticket = $this->checkedTicket();
-        $this->act($this->helpdesk, $ticket, 'ANTRI_TEKNISI', ['notes' => 'Perlu cek lokasi']);
+        $this->act($this->helpdesk, $ticket, 'ANTRI_TEKNISI', self::VISIT + ['notes' => 'Perlu cek lokasi']);
 
         $this->act($this->helpdesk, $ticket, 'SELESAI_REMOTE', ['notes' => 'Ternyata cukup reboot OLT port'])->assertSessionHasNoErrors();
         $this->assertSame(TicketStatus::MENUNGGU_KONFIRMASI, $ticket->fresh()->status);
     }
 
+    public function test_helpdesk_briefs_the_visit_and_the_technician_reads_it_on_site(): void
+    {
+        $ticket = $this->checkedTicket();
+        $this->actingAs($this->helpdesk)->get("/tickets/{$ticket->ticket_number}")->assertOk()
+            ->assertSee('Kenapa perlu kunjungan')->assertSee('Yang harus dikerjakan teknisi di lokasi');
+
+        $this->act($this->helpdesk, $ticket, 'PERLU_TEKNISI', ['technician_ids' => [$this->technician->id]])
+            ->assertSessionHasErrors(['visit_reason', 'visit_action']);
+        $this->act($this->helpdesk, $ticket, 'PERLU_TEKNISI', [
+            'technician_ids' => [$this->technician->id],
+            'visit_reason' => 'Redaman -31 dBm dari OLT',
+            'visit_action' => 'Cek konektor ODP tiang 14, ganti patchcord',
+        ])->assertSessionHasNoErrors();
+
+        $ticket->refresh();
+        $this->assertSame('Redaman -31 dBm dari OLT', $ticket->visit_reason);
+        $this->assertSame('Cek konektor ODP tiang 14, ganti patchcord', $ticket->visit_action);
+        $history = $ticket->histories()->reorder()->latest('id')->value('notes');
+        $this->assertStringContainsString('Redaman -31 dBm dari OLT', $history);
+        $this->assertStringContainsString('Cek konektor ODP tiang 14', $history);
+        $this->assertStringContainsString('Cek konektor ODP tiang 14', $this->technician->notifications()->latest()->first()->data['body'] ?? '');
+
+        $this->actingAs($this->technician)->get("/tickets/{$ticket->ticket_number}")->assertOk()
+            ->assertSee('Tugas di Lokasi')->assertSee('Cek konektor ODP tiang 14, ganti patchcord');
+    }
+
     public function test_a_stalled_repair_goes_back_to_the_queue_and_is_handed_out_again(): void
     {
         $ticket = $this->checkedTicket();
-        $this->act($this->helpdesk, $ticket, 'PERLU_TEKNISI', ['technician_ids' => [$this->technician->id]])->assertSessionHasNoErrors();
+        $this->act($this->helpdesk, $ticket, 'PERLU_TEKNISI', self::VISIT + ['technician_ids' => [$this->technician->id]])->assertSessionHasNoErrors();
         $this->act($this->technician, $ticket, 'MULAI_PERBAIKAN')->assertSessionHasNoErrors();
         $this->actingAs($this->helpdesk)->get("/tickets/{$ticket->ticket_number}")->assertSee('Pending Kunjungan');
 
-        $this->act($this->technician, $ticket, 'ANTRI_TEKNISI', ['notes' => 'x'])->assertForbidden();
+        $this->act($this->technician, $ticket, 'ANTRI_TEKNISI', self::VISIT + ['notes' => 'x'])->assertForbidden();
         $this->act($this->helpdesk, $ticket, 'ANTRI_TEKNISI')->assertSessionHasErrors(['notes' => 'Tuliskan alasan tiket dikembalikan ke Antrian Teknisi']);
-        $this->act($this->helpdesk, $ticket, 'ANTRI_TEKNISI', ['notes' => 'Material kabel belum ada'])->assertSessionHasNoErrors();
+        $this->act($this->helpdesk, $ticket, 'ANTRI_TEKNISI', self::VISIT + ['notes' => 'Material kabel belum ada'])->assertSessionHasNoErrors();
 
         $ticket->refresh();
         $this->assertSame(TicketStatus::ANTRIAN_TEKNISI, $ticket->status);
@@ -129,7 +158,7 @@ class TechnicianQueueTest extends TestCase
     {
         $waiting = Ticket::factory()->create();
 
-        $this->act($this->helpdesk, $waiting, 'ANTRI_TEKNISI', ['notes' => 'Belum dicek'])->assertSessionHasErrors('action');
+        $this->act($this->helpdesk, $waiting, 'ANTRI_TEKNISI', self::VISIT + ['notes' => 'Belum dicek'])->assertSessionHasErrors('action');
         $this->assertSame(TicketStatus::ANTRIAN_HELPDESK, $waiting->fresh()->status);
     }
 
@@ -140,7 +169,7 @@ class TechnicianQueueTest extends TestCase
         $this->actingAs($this->helpdesk)->get("/tickets/{$ticket->ticket_number}")->assertOk()
             ->assertSee('Pending Kunjungan')->assertSee(route('tickets.perform', [$ticket, 'ANTRI_TEKNISI']));
 
-        $this->act($this->helpdesk, $ticket, 'ANTRI_TEKNISI', ['notes' => 'Masih LOS, perlu cek ODP besok'])->assertSessionHasNoErrors();
+        $this->act($this->helpdesk, $ticket, 'ANTRI_TEKNISI', self::VISIT + ['notes' => 'Masih LOS, perlu cek ODP besok'])->assertSessionHasNoErrors();
         $this->assertSame(TicketStatus::ANTRIAN_TEKNISI, $ticket->fresh()->status);
     }
 }

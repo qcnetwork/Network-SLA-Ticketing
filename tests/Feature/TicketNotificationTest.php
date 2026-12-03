@@ -13,6 +13,9 @@ class TicketNotificationTest extends TestCase
 {
     use RefreshDatabase;
 
+    /** Helpdesk's brief that every escalation to a site visit carries. */
+    private const VISIT = ['visit_reason' => 'Redaman tinggi dari OLT', 'visit_action' => 'Cek konektor ODP'];
+
     private User $cs;
 
     private User $otherCs;
@@ -94,7 +97,7 @@ class TicketNotificationTest extends TestCase
         $this->assertSame([], array_merge(...array_values($this->inboxes())));
 
         // Sent to repair: CS (to brief the customer) and only the assigned technician.
-        $this->act($this->helpdesk, $ticket, 'PERLU_TEKNISI', ['technician_ids' => [$this->technician->id]]);
+        $this->act($this->helpdesk, $ticket, 'PERLU_TEKNISI', self::VISIT + ['technician_ids' => [$this->technician->id]]);
         $inbox = $this->inboxes();
         $this->assertStringContainsString('Kabari pelanggan', $inbox['cs'][0]);
         $this->assertCount(1, $inbox['otherCs']);
@@ -152,7 +155,7 @@ class TicketNotificationTest extends TestCase
         $this->readAll();
 
         // In repair: both desks plus the assigned crew.
-        $this->act($this->helpdesk, $ticket, 'PERLU_TEKNISI', ['technician_ids' => [$this->technician->id]]);
+        $this->act($this->helpdesk, $ticket, 'PERLU_TEKNISI', self::VISIT + ['technician_ids' => [$this->technician->id]]);
         $this->readAll();
         $this->act($this->helpdesk, $ticket, 'CATATAN_INFO_HELPDESK', ['notes' => 'Pelanggan ada di rumah setelah jam 2', 'upgrade_priority' => '1']);
         $inbox = $this->inboxes();

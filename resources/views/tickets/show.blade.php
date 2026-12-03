@@ -5,10 +5,11 @@
         $status = $ticket->status;
         $can = fn (A $action) => auth()->user()->can('perform', [$ticket, $action]);
         // Helpdesk still holds a queued ticket until a technician is assigned, so it stays on their step.
-        $stepIndex = array_search(match ($status) { S::CEK_ULANG, S::ANTRIAN_TEKNISI => S::HELPDESK_CEK, S::GAMAS => S::PERBAIKAN, default => $status }, $flow, true);
-        $canClaim = $can(A::KLAIM_HELPDESK) && in_array($status, [S::ANTRIAN_HELPDESK, S::CEK_ULANG], true);
-        $canResolve = $can(A::SELESAI_REMOTE) && in_array($status, [S::HELPDESK_CEK, S::CEK_ULANG, S::ANTRIAN_TEKNISI], true);
-        $canQueue = $can(A::ANTRI_TEKNISI) && in_array($status, [S::HELPDESK_CEK, S::CEK_ULANG], true);
+        $stepIndex = array_search(match ($status) { S::CEK_ULANG, S::PENDING, S::ANTRIAN_TEKNISI => S::HELPDESK_CEK, S::GAMAS => S::PERBAIKAN, default => $status }, $flow, true);
+        $canClaim = $can(A::KLAIM_HELPDESK) && in_array($status, [S::ANTRIAN_HELPDESK, S::CEK_ULANG, S::PENDING], true);
+        $canResolve = $can(A::SELESAI_REMOTE) && in_array($status, [S::HELPDESK_CEK, S::CEK_ULANG, S::PENDING, S::ANTRIAN_TEKNISI], true);
+        $canQueue = $can(A::ANTRI_TEKNISI) && in_array($status, [S::HELPDESK_CEK, S::CEK_ULANG, S::PENDING], true);
+        $canPend = $can(A::PENDING_TIKET) && in_array($status, [S::HELPDESK_CEK, S::CEK_ULANG, S::ANTRIAN_TEKNISI, S::PERBAIKAN, S::PENDING], true);
         $canRepair = $can(A::MULAI_PERBAIKAN) && $status === S::PERBAIKAN;
         $canReassign = $can(A::UBAH_TEKNISI) && $status === S::PERBAIKAN;
         $canRequeue = $can(A::ANTRI_TEKNISI) && $status === S::PERBAIKAN;
@@ -124,6 +125,12 @@
         @endif
         @if ($status === S::CEK_ULANG)
             <p class="mt-3 flex items-center gap-1 text-xs font-medium text-rose-600"><i data-lucide="refresh-cw" class="h-3.5 w-3.5"></i>Pelanggan melaporkan masih terkendala. Tiket kembali ke Helpdesk untuk cek ulang.</p>
+        @endif
+        @if ($status === S::PENDING)
+            <div class="mt-3 rounded-lg border border-indigo-200 bg-indigo-50 p-3 text-xs text-indigo-800">
+                <p class="flex items-center gap-1 font-semibold"><i data-lucide="pause-circle" class="h-3.5 w-3.5"></i>Tiket di-pending{{ $ticket->pending_at ? ' sejak '.$ticket->pending_at->format('d/m/Y H:i').' ('.$ticket->pending_at->diffForHumans().')' : '' }}</p>
+                <p class="mt-1 whitespace-pre-line">{{ $ticket->pending_notes ?: '-' }}</p>
+            </div>
         @endif
         @if ($status === S::ANTRIAN_TEKNISI)
             <p class="mt-3 flex items-center gap-1 text-xs font-medium text-yellow-700"><i data-lucide="hourglass" class="h-3.5 w-3.5"></i>Perlu kunjungan teknisi. Menunggu teknisi tersedia untuk ditugaskan.</p>
@@ -271,7 +278,7 @@
                     @if ($ticket->closed_at)
                         <div><dt class="text-xs text-slate-500">Ditutup</dt><dd class="font-medium">{{ $ticket->closed_at->format('d/m/Y H:i') }}</dd></div>
                     @endif
-                    @foreach (['remote_resolution_notes' => 'Solusi Remote', 'technician_notes' => 'Laporan Teknisi', 'confirmation_notes' => 'Konfirmasi Pelanggan'] as $field => $label)
+                    @foreach (['visit_reason' => 'Alasan Kunjungan Teknisi', 'visit_action' => 'Tugas Teknisi di Lokasi', 'remote_resolution_notes' => 'Solusi Remote', 'technician_notes' => 'Laporan Teknisi', 'confirmation_notes' => 'Konfirmasi Pelanggan'] as $field => $label)
                         @if ($ticket->$field)
                             <div class="sm:col-span-2"><dt class="text-xs text-slate-500">{{ $label }}</dt><dd class="mt-1 rounded-lg bg-slate-50 p-3 whitespace-pre-line wrap-break-word">{{ $ticket->$field }}</dd></div>
                         @endif
@@ -359,9 +366,15 @@
             @if ($canClaim)
                 <form method="POST" action="{{ $actionUrl(A::KLAIM_HELPDESK) }}" class="{{ $stepCard }}">
                     @csrf
-                    <h3 class="mb-1 font-semibold">Ambil Tiket</h3>
-                    <p class="mb-3 text-sm text-slate-500">Tiket sedang menunggu tim Helpdesk. Ambil untuk mulai pengecekan.</p>
-                    <button class="btn-primary w-full"><i data-lucide="hand" class="h-4 w-4"></i>Klaim & Mulai Cek</button>
+                    @if ($status === S::PENDING)
+                        <h3 class="mb-1 font-semibold">Lanjutkan Penanganan</h3>
+                        <p class="mb-3 text-sm text-slate-500">Koordinasi atau follow-up sudah beres? Kembalikan tiket ke Helpdesk Cek, atau langsung pilih hasilnya di bawah.</p>
+                        <button class="btn-primary w-full"><i data-lucide="play" class="h-4 w-4"></i>Lanjut ke Helpdesk Cek</button>
+                    @else
+                        <h3 class="mb-1 font-semibold">Ambil Tiket</h3>
+                        <p class="mb-3 text-sm text-slate-500">Tiket sedang menunggu tim Helpdesk. Ambil untuk mulai pengecekan.</p>
+                        <button class="btn-primary w-full"><i data-lucide="hand" class="h-4 w-4"></i>Klaim & Mulai Cek</button>
+                    @endif
                 </form>
             @endif
 
@@ -372,7 +385,7 @@
                     @if ($queued)
                         <p class="mb-4 flex items-start gap-2 rounded-lg bg-yellow-50 p-3 text-xs text-yellow-800">
                             <i data-lucide="hourglass" class="mt-0.5 h-3.5 w-3.5 shrink-0"></i>
-                            <span>Menunggu teknisi sejak {{ $queued->created_at->format('d/m/Y H:i') }} ({{ $queued->created_at->diffForHumans() }}). {{ $queued->notes }}</span>
+                            <span>Menunggu teknisi sejak {{ $queued->created_at->format('d/m/Y H:i') }} ({{ $queued->created_at->diffForHumans() }}). Brief kunjungan di bawah ikut ke teknisi yang ditugaskan.</span>
                         </p>
                     @endif
                     <div class="mb-4">
@@ -418,9 +431,10 @@
                             <span class="label">Teknisi</span>
                             <x-technician-picker :technicians="$technicians" :selected="$ticket->technicians->modelKeys()" />
                         </div>
+                        @include('tickets.partials.visit-brief-fields', ['prefix' => 'assign'])
                         <div>
-                            <label class="label" for="tech_notes">Instruksi untuk teknisi</label>
-                            <textarea id="tech_notes" name="notes" rows="3" class="input" placeholder="Cek redaman di ODP, ganti konektor, dll"></textarea>
+                            <label class="label" for="tech_notes">Catatan tambahan (opsional)</label>
+                            <textarea id="tech_notes" name="notes" rows="2" class="input" placeholder="Contoh: Pelanggan minta datang setelah jam 1 siang"></textarea>
                         </div>
                         <button class="btn-warning w-full"><i data-lucide="wrench" class="h-4 w-4"></i>Tugaskan Teknisi</button>
                     </form>
@@ -431,14 +445,26 @@
                             @csrf
                             <input type="hidden" name="modem" :value="modem">
                             <p class="text-xs text-slate-500">Perlu kunjungan teknisi, tapi belum ada teknisi yang tersedia. Tiket masuk Antrian Teknisi dan bisa ditugaskan nanti dari tiket ini.</p>
+                            @include('tickets.partials.visit-brief-fields', ['prefix' => 'queue'])
                             <div>
-                                <label class="label" for="queue_notes">Kendala yang perlu dicek di lokasi</label>
-                                <textarea id="queue_notes" name="notes" rows="3" class="input" required placeholder="Contoh: LOS merah, perlu cek ODP. Pelanggan bisa dikunjungi besok pagi"></textarea>
+                                <label class="label" for="queue_notes">Catatan tambahan (opsional)</label>
+                                <textarea id="queue_notes" name="notes" rows="2" class="input" placeholder="Contoh: Pelanggan bisa dikunjungi besok pagi"></textarea>
                             </div>
                             <button class="btn-warning w-full"><i data-lucide="hourglass" class="h-4 w-4"></i>Masukkan Antrian Teknisi</button>
                         </form>
                     @endif
                 </div>
+            @endif
+
+            @if ($ticket->visit_action && in_array($status, [S::ANTRIAN_TEKNISI, S::PERBAIKAN], true))
+                {{-- What Helpdesk asked the technician to do on site, kept in view while they work. --}}
+                <section class="card border-l-4 border-l-orange-500 p-5">
+                    <h3 class="mb-3 flex items-center gap-2 font-semibold"><i data-lucide="clipboard-list" class="h-4 w-4 text-orange-500"></i>Tugas di Lokasi</h3>
+                    <dl class="space-y-3 text-sm">
+                        <div><dt class="text-xs text-slate-500">Kenapa perlu kunjungan</dt><dd class="font-medium wrap-break-word">{{ $ticket->visit_reason ?: '-' }}</dd></div>
+                        <div><dt class="text-xs text-slate-500">Yang harus dikerjakan</dt><dd class="mt-1 rounded-lg bg-orange-50 p-3 whitespace-pre-line wrap-break-word text-orange-900">{{ $ticket->visit_action }}</dd></div>
+                    </dl>
+                </section>
             @endif
 
             @if ($canRepair)
@@ -536,6 +562,31 @@
                     @endif
                 </div>
             @endunless
+
+            @if ($canPend)
+                {{-- A long hold: team coordination or a customer follow-up. The note shows on the ticket and the board. --}}
+                <section class="card" x-data="{ open: @js($openPanel === 'pending' ? 'pending' : null) }">
+                    <x-action-panel name="pending" icon="pause-circle" color="text-indigo-600"
+                        :title="$status === S::PENDING ? 'Perbarui Catatan Pending' : 'Pending Tiket'"
+                        :hint="$status === S::PENDING ? 'Tulis perkembangan terbaru dari koordinasi / pelanggan' : 'Tertunda lama: perlu koordinasi tim atau follow-up pelanggan'">
+                        <form method="POST" action="{{ $actionUrl(A::PENDING_TIKET) }}" class="space-y-3"
+                            @if ($status === S::PERBAIKAN) data-confirm="Pending tiket ini? Penugasan teknisi dilepas, teknisi ditugaskan lagi saat tiket dilanjutkan." @endif>
+                            @csrf
+                            <input type="hidden" name="_panel" value="pending">
+                            <div>
+                                <label class="label" for="pending_notes">{{ $status === S::PENDING ? 'Catatan pending terbaru' : 'Alasan pending' }}</label>
+                                <textarea id="pending_notes" name="notes" rows="3" class="input" required maxlength="2000"
+                                    placeholder="Contoh: Menunggu koordinasi tim NOC untuk tarik kabel baru / pelanggan minta dihubungi lagi Senin">{{ old('_panel') === 'pending' ? old('notes') : ($status === S::PENDING ? $ticket->pending_notes : '') }}</textarea>
+                                <x-field-error name="notes" />
+                            </div>
+                            @if ($status === S::PERBAIKAN)
+                                <p class="text-xs text-slate-500">Penugasan teknisi <span class="font-medium text-slate-700">{{ $ticket->technicianNames() ?: '-' }}</span> dilepas selama pending.</p>
+                            @endif
+                            <button class="btn-primary w-full"><i data-lucide="pause-circle" class="h-4 w-4"></i>{{ $status === S::PENDING ? 'Simpan Catatan' : 'Pending Tiket' }}</button>
+                        </form>
+                    </x-action-panel>
+                </section>
+            @endif
 
             @if ($canReassign || $canRequeue)
                 {{-- Changes to a visit already handed out: kept apart from the report so they are not pressed by mistake. --}}

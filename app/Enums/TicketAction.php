@@ -16,6 +16,7 @@ enum TicketAction: string
     case LAPOR_PERBAIKAN_SELESAI = 'LAPOR_PERBAIKAN_SELESAI';
     case KONFIRMASI_NORMAL = 'KONFIRMASI_NORMAL';
     case KONFIRMASI_TERKENDALA = 'KONFIRMASI_TERKENDALA';
+    case PENDING_TIKET = 'PENDING_TIKET';
     case CATATAN_URGENSI_CS = 'CATATAN_URGENSI_CS';
     case CATATAN_INFO_HELPDESK = 'CATATAN_INFO_HELPDESK';
     case CATATAN_DOKUMENTASI = 'CATATAN_DOKUMENTASI';
@@ -72,6 +73,8 @@ enum TicketAction: string
     {
         return match ($this) {
             self::TIKET_DIBUAT => [Role::CS, Role::HELPDESK, Role::SPV],
+            // Pending again while already pending only updates what the ticket waits on.
+            self::PENDING_TIKET => [Role::HELPDESK, Role::SPV],
             self::KLAIM_HELPDESK, self::SELESAI_REMOTE, self::PERLU_TEKNISI, self::ANTRI_TEKNISI, self::UBAH_TEKNISI => [Role::HELPDESK, Role::SPV],
             // Helpdesk may record repair progress on the technician's behalf while technicians still report via Telegram.
             self::MULAI_PERBAIKAN, self::LAPOR_PERBAIKAN_SELESAI => [Role::TEKNISI, Role::HELPDESK, Role::SPV],
@@ -115,6 +118,7 @@ enum TicketAction: string
             self::LAPOR_PERBAIKAN_SELESAI => 'Perbaikan Selesai',
             self::KONFIRMASI_NORMAL => 'Konfirmasi Normal',
             self::KONFIRMASI_TERKENDALA => 'Konfirmasi Terkendala',
+            self::PENDING_TIKET => 'Pending Tiket',
             self::CATATAN_URGENSI_CS => 'Catatan Urgensi CS',
             self::CATATAN_INFO_HELPDESK => 'Info Helpdesk',
             self::CATATAN_DOKUMENTASI => 'Catatan Dokumentasi',

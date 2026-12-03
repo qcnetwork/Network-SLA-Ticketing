@@ -169,6 +169,12 @@
                                         <div class="text-sm font-semibold text-slate-800">{{ $ticket->customer_name }}</div>
                                         <div class="text-xs text-slate-500">{{ $ticket->category }}</div>
                                         <p class="mt-2 line-clamp-2 text-xs text-slate-600">{{ $ticket->complaint }}</p>
+                                        @if (in_array($ticket->status, [App\Enums\TicketStatus::ANTRIAN_TEKNISI, App\Enums\TicketStatus::PERBAIKAN], true) && $ticket->visit_action)
+                                            <p class="mt-2 line-clamp-2 rounded-md bg-orange-50 px-2 py-1 text-xs text-orange-800" title="{{ $ticket->visit_action }}"><i data-lucide="clipboard-list" class="mr-0.5 inline h-3 w-3"></i>{{ $ticket->visit_action }}</p>
+                                        @endif
+                                        @if ($ticket->status === App\Enums\TicketStatus::PENDING && $ticket->pending_notes)
+                                            <p class="mt-2 line-clamp-3 rounded-md bg-indigo-50 px-2 py-1 text-xs text-indigo-800" title="{{ $ticket->pending_notes }}"><i data-lucide="pause-circle" class="mr-0.5 inline h-3 w-3"></i>{{ $ticket->pending_notes }}</p>
+                                        @endif
                                         <div class="mt-2 flex items-center justify-between text-[11px] text-slate-400">
                                             <span>{{ $ticket->technicianNames() ?: $ticket->helpdesk?->name ?? 'Belum diambil' }}</span>
                                             <span title="{{ $ticket->updated_at->format('d/m/Y H:i') }}">{{ $ticket->updated_at->diffForHumans() }}</span>

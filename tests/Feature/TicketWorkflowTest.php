@@ -21,6 +21,9 @@ class TicketWorkflowTest extends TestCase
 {
     use RefreshDatabase;
 
+    /** Helpdesk's brief that every escalation to a site visit carries. */
+    private const VISIT = ['visit_reason' => 'Redaman tinggi dari OLT', 'visit_action' => 'Cek konektor ODP'];
+
     private User $cs;
 
     private User $helpdesk;
@@ -172,7 +175,7 @@ class TicketWorkflowTest extends TestCase
         $this->act($this->helpdesk, $ticket, 'KLAIM_HELPDESK');
 
         $this->actingAs($this->helpdesk)->get("/tickets/{$ticket->ticket_number}")->assertOk()->assertSee('Modem / ONT Pelanggan');
-        $this->act($this->helpdesk, $ticket, 'PERLU_TEKNISI', ['technician_ids' => [$this->technician->id], 'modem' => ' ZTE F609 '])
+        $this->act($this->helpdesk, $ticket, 'PERLU_TEKNISI', self::VISIT + ['technician_ids' => [$this->technician->id], 'modem' => ' ZTE F609 '])
             ->assertSessionHasNoErrors();
 
         $this->assertSame('ZTE F609', $ticket->fresh()->modem);
@@ -231,8 +234,8 @@ class TicketWorkflowTest extends TestCase
         $this->act($this->helpdesk, $ticket, 'KLAIM_HELPDESK');
 
         $this->act($this->helpdesk, $ticket, 'PERLU_TEKNISI')->assertSessionHasErrors('technician_ids');
-        $this->act($this->helpdesk, $ticket, 'PERLU_TEKNISI', ['technician_ids' => [$this->cs->id]])->assertSessionHasErrors('technician_ids');
-        $this->act($this->helpdesk, $ticket, 'PERLU_TEKNISI', ['technician_ids' => [$this->technician->id], 'notes' => 'Cek ODP'])
+        $this->act($this->helpdesk, $ticket, 'PERLU_TEKNISI', self::VISIT + ['technician_ids' => [$this->cs->id]])->assertSessionHasErrors('technician_ids');
+        $this->act($this->helpdesk, $ticket, 'PERLU_TEKNISI', self::VISIT + ['technician_ids' => [$this->technician->id], 'notes' => 'Cek ODP'])
             ->assertSessionHasNoErrors();
         $this->assertSame(TicketStatus::PERBAIKAN, $ticket->fresh()->status);
 
@@ -248,7 +251,7 @@ class TicketWorkflowTest extends TestCase
         $this->assertNull($ticket->resolved_at);
 
         // Regression: the second repair cycle must start fresh (old app kept repairStartedAt).
-        $this->act($this->helpdesk, $ticket, 'PERLU_TEKNISI', ['technician_ids' => [$this->technician->id]])->assertSessionHasNoErrors();
+        $this->act($this->helpdesk, $ticket, 'PERLU_TEKNISI', self::VISIT + ['technician_ids' => [$this->technician->id]])->assertSessionHasNoErrors();
         $this->assertNull($ticket->fresh()->repair_started_at);
         $this->act($this->technician, $ticket, 'LAPOR_PERBAIKAN_SELESAI', ['notes' => 'Skip start'])->assertSessionHasErrors('action');
         $this->act($this->technician, $ticket, 'MULAI_PERBAIKAN')->assertSessionHasNoErrors();
@@ -261,6 +264,55 @@ class TicketWorkflowTest extends TestCase
         $this->assertSame(1, $report['rechecked']);
     }
 
+    public function test_a_ticket_waits_in_pending_with_its_note_until_helpdesk_picks_it_up(): void
+    {
+        $ticket = $this->createTicket();
+        $this->act($this->helpdesk, $ticket, 'KLAIM_HELPDESK');
+
+        $this->act($this->cs, $ticket, 'PENDING_TIKET', ['notes' => 'Tunggu'])->assertForbidden();
+        $this->act($this->helpdesk, $ticket, 'PENDING_TIKET')->assertSessionHasErrors('notes');
+        $this->act($this->helpdesk, $ticket, 'PENDING_TIKET', ['notes' => 'Koordinasi tim NOC untuk tarik kabel baru'])->assertSessionHasNoErrors();
+        $ticket->refresh();
+        $this->assertSame(TicketStatus::PENDING, $ticket->status);
+        $this->assertSame('Koordinasi tim NOC untuk tarik kabel baru', $ticket->pending_notes);
+        $since = $ticket->pending_at;
+        $this->assertNotNull($since);
+
+        // A later update keeps the date it started waiting.
+        $this->travel(2)->days();
+        $this->act($this->helpdesk, $ticket, 'PENDING_TIKET', ['notes' => 'Pelanggan minta dihubungi Senin'])->assertSessionHasNoErrors();
+        $ticket->refresh();
+        $this->assertSame('Pelanggan minta dihubungi Senin', $ticket->pending_notes);
+        $this->assertTrue($since->equalTo($ticket->pending_at));
+
+        $this->actingAs($this->helpdesk)->get(route('tickets.show', $ticket))->assertOk()
+            ->assertSee('Pelanggan minta dihubungi Senin')->assertSee('Lanjut ke Helpdesk Cek');
+        $this->actingAs($this->helpdesk)->get(route('complaints.index'))->assertOk()->assertSee('Pelanggan minta dihubungi Senin');
+
+        $this->act($this->helpdesk, $ticket, 'SELESAI_REMOTE', ['notes' => 'Rebind ONT'])->assertSessionHasNoErrors();
+        $this->assertSame(TicketStatus::MENUNGGU_KONFIRMASI, $ticket->fresh()->status);
+        $this->act($this->helpdesk, $ticket, 'PENDING_TIKET', ['notes' => 'Tunggu'])->assertSessionHasErrors('action');
+    }
+
+    public function test_a_pending_visit_frees_its_technicians_and_is_assigned_again_on_resume(): void
+    {
+        $ticket = $this->createTicket();
+        $this->act($this->helpdesk, $ticket, 'KLAIM_HELPDESK');
+        $this->act($this->helpdesk, $ticket, 'PERLU_TEKNISI', self::VISIT + ['technician_ids' => [$this->technician->id]]);
+        $this->act($this->technician, $ticket, 'MULAI_PERBAIKAN');
+
+        $this->act($this->helpdesk, $ticket, 'PENDING_TIKET', ['notes' => 'Perlu izin tiang dari RT'])->assertSessionHasNoErrors();
+        $ticket->refresh();
+        $this->assertSame(TicketStatus::PENDING, $ticket->status);
+        $this->assertCount(0, $ticket->technicians);
+        $this->assertNull($ticket->repair_started_at);
+        $this->assertStringContainsString($this->technician->name, $ticket->histories()->reorder()->latest('id')->value('notes'));
+        $this->actingAs($this->technician)->get(route('tickets.show', $ticket))->assertForbidden();
+
+        $this->act($this->helpdesk, $ticket, 'KLAIM_HELPDESK')->assertSessionHasNoErrors();
+        $this->assertSame(TicketStatus::HELPDESK_CEK, $ticket->fresh()->status);
+    }
+
     public function test_repair_can_be_assigned_to_several_technicians(): void
     {
         $partner = $this->userWithRole(Role::TEKNISI);
@@ -268,12 +320,12 @@ class TicketWorkflowTest extends TestCase
         $ticket = $this->createTicket();
         $this->act($this->helpdesk, $ticket, 'KLAIM_HELPDESK');
 
-        $this->act($this->helpdesk, $ticket, 'PERLU_TEKNISI', ['technician_ids' => [$this->technician->id, $this->cs->id]])
+        $this->act($this->helpdesk, $ticket, 'PERLU_TEKNISI', self::VISIT + ['technician_ids' => [$this->technician->id, $this->cs->id]])
             ->assertSessionHasErrors('technician_ids');
         $this->assertSame(TicketStatus::HELPDESK_CEK, $ticket->fresh()->status);
 
         // A blank dropdown row left in the form is ignored.
-        $this->act($this->helpdesk, $ticket, 'PERLU_TEKNISI', ['technician_ids' => [$this->technician->id, '', $partner->id]])
+        $this->act($this->helpdesk, $ticket, 'PERLU_TEKNISI', self::VISIT + ['technician_ids' => [$this->technician->id, '', $partner->id]])
             ->assertSessionHasNoErrors();
         $this->assertEqualsCanonicalizing([$this->technician->id, $partner->id], $ticket->technicians()->pluck('users.id')->all());
         $message = TelegramLog::query()->latest('id')->value('message');
@@ -298,7 +350,7 @@ class TicketWorkflowTest extends TestCase
         Storage::fake(TicketAttachment::DISK);
         $ticket = $this->createTicket();
         $this->act($this->helpdesk, $ticket, 'KLAIM_HELPDESK');
-        $this->act($this->helpdesk, $ticket, 'PERLU_TEKNISI', ['technician_ids' => [$this->technician->id]]);
+        $this->act($this->helpdesk, $ticket, 'PERLU_TEKNISI', self::VISIT + ['technician_ids' => [$this->technician->id]]);
 
         $this->act($this->cs, $ticket, 'MULAI_PERBAIKAN')->assertForbidden();
         $this->actingAs($this->helpdesk)->get("/tickets/{$ticket->ticket_number}")->assertSee('Teknisi Sudah di Lokasi');
@@ -333,7 +385,7 @@ class TicketWorkflowTest extends TestCase
         // Only a ticket already in repair can be reassigned.
         $this->act($this->helpdesk, $ticket, 'UBAH_TEKNISI', ['technician_ids' => [$partner->id], 'notes' => 'x'])->assertSessionHasErrors('action');
 
-        $this->act($this->helpdesk, $ticket, 'PERLU_TEKNISI', ['technician_ids' => [$this->technician->id]]);
+        $this->act($this->helpdesk, $ticket, 'PERLU_TEKNISI', self::VISIT + ['technician_ids' => [$this->technician->id]]);
         $this->act($this->technician, $ticket, 'MULAI_PERBAIKAN');
 
         $this->act($this->technician, $ticket, 'UBAH_TEKNISI', ['technician_ids' => [$partner->id], 'notes' => 'x'])->assertForbidden();
@@ -514,7 +566,7 @@ class TicketWorkflowTest extends TestCase
         $this->act($this->helpdesk, $ticket, 'UBAH_KATEGORI', ['category' => 'Bukan kategori'])->assertSessionHasErrors('category');
 
         $this->act($this->helpdesk, $ticket, 'KLAIM_HELPDESK');
-        $this->act($this->helpdesk, $ticket, 'PERLU_TEKNISI', ['technician_ids' => [$this->technician->id]]);
+        $this->act($this->helpdesk, $ticket, 'PERLU_TEKNISI', self::VISIT + ['technician_ids' => [$this->technician->id]]);
         $this->act($this->technician, $ticket, 'UBAH_KATEGORI', [
             'category' => 'LOS Merah / Kabel Putus',
             'notes' => 'Kabel drop putus di tiang',
@@ -546,7 +598,7 @@ class TicketWorkflowTest extends TestCase
         Storage::fake(TicketAttachment::DISK);
         $ticket = $this->createTicket();
         $this->act($this->helpdesk, $ticket, 'KLAIM_HELPDESK');
-        $this->act($this->helpdesk, $ticket, 'PERLU_TEKNISI', ['technician_ids' => [$this->technician->id]]);
+        $this->act($this->helpdesk, $ticket, 'PERLU_TEKNISI', self::VISIT + ['technician_ids' => [$this->technician->id]]);
         $this->act($this->technician, $ticket, 'MULAI_PERBAIKAN');
 
         $this->act($this->technician, $ticket, 'LAPOR_PERBAIKAN_SELESAI', [

@@ -293,8 +293,8 @@ class TicketWorkflowService
                     break;
 
                 case TicketAction::KLAIM_HELPDESK:
-                    $this->requireStatus($ticket, [TicketStatus::ANTRIAN_HELPDESK, TicketStatus::CEK_ULANG],
-                        'Klaim helpdesk hanya bisa dari status Antrian atau Cek Ulang');
+                    $this->requireStatus($ticket, [TicketStatus::ANTRIAN_HELPDESK, TicketStatus::CEK_ULANG, TicketStatus::PENDING],
+                        'Klaim helpdesk hanya bisa dari status Antrian, Cek Ulang, atau Pending');
                     $ticket->status = TicketStatus::HELPDESK_CEK;
                     $ticket->assigned_helpdesk_id = $actor->id;
                     $description = "Helpdesk ({$actor->name}) memulai pengecekan teknis.";
@@ -302,8 +302,8 @@ class TicketWorkflowService
 
                 case TicketAction::SELESAI_REMOTE:
                     // From the technician queue too: the fault can turn out fixable remotely before anyone visits.
-                    $this->requireStatus($ticket, [TicketStatus::HELPDESK_CEK, TicketStatus::CEK_ULANG, TicketStatus::ANTRIAN_TEKNISI],
-                        'Penyelesaian remote hanya bisa dari tahap Helpdesk Cek, Cek Ulang, atau Antrian Teknisi');
+                    $this->requireStatus($ticket, [TicketStatus::HELPDESK_CEK, TicketStatus::CEK_ULANG, TicketStatus::PENDING, TicketStatus::ANTRIAN_TEKNISI],
+                        'Penyelesaian remote hanya bisa dari tahap Helpdesk Cek, Cek Ulang, Pending, atau Antrian Teknisi');
                     $ticket->status = TicketStatus::MENUNGGU_KONFIRMASI;
                     $ticket->remote_resolution_notes = $notes ?? 'Masalah diselesaikan secara remote (reset/reboot/rebind).';
                     $ticket->modem = $modem ?? $ticket->modem;
@@ -313,13 +313,15 @@ class TicketWorkflowService
 
                 case TicketAction::ANTRI_TEKNISI:
                     // From Perbaikan too: a visit can stall (no material, customer away) after it was handed out.
-                    $this->requireStatus($ticket, [TicketStatus::HELPDESK_CEK, TicketStatus::CEK_ULANG, TicketStatus::PERBAIKAN],
-                        'Tiket hanya bisa masuk Antrian Teknisi dari tahap Helpdesk Cek, Cek Ulang, atau Perbaikan');
+                    $this->requireStatus($ticket, [TicketStatus::HELPDESK_CEK, TicketStatus::CEK_ULANG, TicketStatus::PENDING, TicketStatus::PERBAIKAN],
+                        'Tiket hanya bisa masuk Antrian Teknisi dari tahap Helpdesk Cek, Cek Ulang, Pending, atau Perbaikan');
                     $fromRepair = $ticket->status === TicketStatus::PERBAIKAN;
-                    if (! $notes) {
-                        throw ValidationException::withMessages(['notes' => $fromRepair
-                            ? 'Tuliskan alasan tiket dikembalikan ke Antrian Teknisi'
-                            : 'Tuliskan kendala yang perlu dicek teknisi di lokasi']);
+                    if ($fromRepair && ! $notes) {
+                        throw ValidationException::withMessages(['notes' => 'Tuliskan alasan tiket dikembalikan ke Antrian Teknisi']);
+                    }
+                    // The brief written now is what the technician assigned later reads on site.
+                    if (! $fromRepair) {
+                        $this->fillVisitBrief($ticket, $data);
                     }
                     $ticket->modem = $modem ?? $ticket->modem;
                     $ticket->status = TicketStatus::ANTRIAN_TEKNISI;
@@ -333,15 +335,17 @@ class TicketWorkflowService
                         $ticket->technician_notes = null;
                         $description = "Helpdesk ({$actor->name}) mengembalikan tiket ke Antrian Teknisi dari teknisi [{$previousCrew}]. Alasan: {$notes}";
                     } else {
-                        $description = "Helpdesk ({$actor->name}): perlu kunjungan teknisi, menunggu teknisi tersedia. Kendala: {$notes}";
+                        $description = "Helpdesk ({$actor->name}): perlu kunjungan teknisi, menunggu teknisi tersedia.\n".$this->visitBrief($ticket)
+                            .($notes ? "\nCatatan: {$notes}" : '');
                     }
                     break;
 
                 case TicketAction::PERLU_TEKNISI:
-                    $this->requireStatus($ticket, [TicketStatus::HELPDESK_CEK, TicketStatus::CEK_ULANG, TicketStatus::ANTRIAN_TEKNISI],
-                        'Penugasan teknisi hanya bisa dari tahap Helpdesk Cek, Cek Ulang, atau Antrian Teknisi');
+                    $this->requireStatus($ticket, [TicketStatus::HELPDESK_CEK, TicketStatus::CEK_ULANG, TicketStatus::PENDING, TicketStatus::ANTRIAN_TEKNISI],
+                        'Penugasan teknisi hanya bisa dari tahap Helpdesk Cek, Cek Ulang, Pending, atau Antrian Teknisi');
                     $technicians = $this->activeTechnicians($data['technician_ids'] ?? [],
                         'Pilih minimal satu teknisi aktif untuk eskalasi ke perbaikan');
+                    $this->fillVisitBrief($ticket, $data);
                     $ticket->modem = $modem ?? $ticket->modem;
                     $ticket->status = TicketStatus::PERBAIKAN;
                     $ticket->technicians()->sync($technicians->modelKeys());
@@ -349,8 +353,37 @@ class TicketWorkflowService
                     // A new repair cycle (e.g. after Cek Ulang) must be started again by the technician.
                     $ticket->repair_started_at = null;
                     $ticket->technician_notes = null;
-                    $description = "Helpdesk menugaskan teknisi lapangan [{$ticket->technicianNames()}]. Tugas: "
-                        .($notes ?? 'Perlu pengecekan fisik/redaman di lokasi');
+                    $description = "Helpdesk menugaskan teknisi lapangan [{$ticket->technicianNames()}].\n".$this->visitBrief($ticket)
+                        .($notes ? "\nCatatan: {$notes}" : '');
+                    break;
+
+                case TicketAction::PENDING_TIKET:
+                    // From a visit too: it can stall on something the team has to settle first. Pending again
+                    // while already pending only updates what the ticket waits on.
+                    $this->requireStatus($ticket, [TicketStatus::HELPDESK_CEK, TicketStatus::CEK_ULANG, TicketStatus::ANTRIAN_TEKNISI, TicketStatus::PERBAIKAN, TicketStatus::PENDING],
+                        'Tiket hanya bisa di-pending dari tahap Helpdesk Cek, Cek Ulang, Antrian Teknisi, atau Perbaikan');
+                    if (! $notes) {
+                        throw ValidationException::withMessages(['notes' => 'Tuliskan alasan pending dan apa yang sedang ditunggu']);
+                    }
+                    $stillPending = $ticket->status === TicketStatus::PENDING;
+                    $ticket->modem = $modem ?? $ticket->modem;
+                    $ticket->pending_notes = $notes;
+                    $ticket->pending_at = $stillPending ? $ticket->pending_at : $now;
+                    $ticket->status = TicketStatus::PENDING;
+                    $ticket->assigned_helpdesk_id ??= $actor->id;
+                    if ($previous === TicketStatus::PERBAIKAN) {
+                        $previousCrew = $ticket->technicianNames() ?: '-';
+                        // Whoever picks the ticket up later assigns a crew again; this visit ends here.
+                        $ticket->technicians()->sync([]);
+                        $ticket->setRelation('technicians', new EloquentCollection);
+                        $ticket->repair_started_at = null;
+                        $ticket->technician_notes = null;
+                        $description = "Helpdesk ({$actor->name}) mem-pending tiket, kunjungan teknisi [{$previousCrew}] dihentikan. Alasan: {$notes}";
+                    } else {
+                        $description = $stillPending
+                            ? "Helpdesk ({$actor->name}) memperbarui catatan pending: {$notes}"
+                            : "Helpdesk ({$actor->name}) mem-pending tiket. Alasan: {$notes}";
+                    }
                     break;
 
                 case TicketAction::UBAH_TEKNISI:
@@ -738,7 +771,8 @@ class TicketWorkflowService
     private function keepsFullDescription(TicketAction $action, TicketStatus $previous): bool
     {
         return in_array($action, self::KEEPS_FULL_DESCRIPTION, true)
-            || ($action === TicketAction::ANTRI_TEKNISI && $previous === TicketStatus::PERBAIKAN);
+            || in_array($action, [TicketAction::PERLU_TEKNISI, TicketAction::ANTRI_TEKNISI], true)
+            || ($action === TicketAction::PENDING_TIKET && $previous === TicketStatus::PERBAIKAN);
     }
 
     /**
@@ -983,6 +1017,32 @@ class TicketWorkflowService
      * @param  array<int>  $ids
      * @return Collection<int, User>
      */
+    /**
+     * Helpdesk's brief for the visit: why the technician has to go and what to do there. Both are required;
+     * a ticket waiting in Antrian Teknisi already carries them, so assigning it later may keep them.
+     *
+     * @param  array{visit_reason?: ?string, visit_action?: ?string}  $data
+     */
+    private function fillVisitBrief(Ticket $ticket, array $data): void
+    {
+        $reason = trim((string) ($data['visit_reason'] ?? '')) ?: $ticket->visit_reason;
+        $action = trim((string) ($data['visit_action'] ?? '')) ?: $ticket->visit_action;
+        $missing = array_filter([
+            'visit_reason' => $reason ? null : 'Tuliskan kenapa teknisi perlu datang ke lokasi',
+            'visit_action' => $action ? null : 'Tuliskan apa yang harus dikerjakan teknisi di lokasi',
+        ]);
+        if ($missing) {
+            throw ValidationException::withMessages($missing);
+        }
+        $ticket->visit_reason = $reason;
+        $ticket->visit_action = $action;
+    }
+
+    private function visitBrief(Ticket $ticket): string
+    {
+        return "Alasan kunjungan: {$ticket->visit_reason}\nTugas di lokasi: {$ticket->visit_action}";
+    }
+
     private function activeTechnicians(array $ids, string $message): Collection
     {
         // Blank dropdown rows are ignored.
