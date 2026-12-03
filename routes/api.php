@@ -1,6 +1,10 @@
 <?php
 
 use App\Http\Controllers\Api\CustomerController;
+use App\Http\Controllers\Api\IncidentController;
+use App\Http\Controllers\Api\InventoryController;
+use App\Http\Controllers\Api\ReferenceController;
+use App\Http\Controllers\Api\TicketController;
 use App\Http\Controllers\TelegramWebhookController;
 use App\Http\Middleware\AuthenticateApiToken;
 use Illuminate\Support\Facades\Route;
@@ -14,6 +18,20 @@ Route::prefix('v1')->name('api.')->middleware('throttle:120,1')->group(function 
     Route::middleware(AuthenticateApiToken::class)->group(function () {
         Route::get('/customers', [CustomerController::class, 'index'])->name('customers.index');
         Route::get('/customers/{code}', [CustomerController::class, 'show'])->name('customers.show');
+
+        Route::get('/tickets', [TicketController::class, 'index'])->name('tickets.index');
+        Route::get('/tickets/{number}', [TicketController::class, 'show'])->name('tickets.show');
+        Route::get('/incidents', [IncidentController::class, 'index'])->name('incidents.index');
+        Route::get('/incidents/{number}', [IncidentController::class, 'show'])->name('incidents.show');
+
+        Route::get('/inventory/categories', [InventoryController::class, 'categories'])->name('inventory.categories');
+        Route::get('/inventory/items', [InventoryController::class, 'items'])->name('inventory.items');
+        Route::get('/inventory/items/{code}', [InventoryController::class, 'item'])->name('inventory.items.show');
+        Route::get('/inventory/warehouses', [InventoryController::class, 'warehouses'])->name('inventory.warehouses');
+
+        Route::get('/reference/ticket-statuses', [ReferenceController::class, 'statuses'])->name('reference.statuses');
+        Route::get('/reference/ticket-categories', [ReferenceController::class, 'ticketCategories'])->name('reference.ticket-categories');
+        Route::get('/reference/packages', [ReferenceController::class, 'packages'])->name('reference.packages');
     });
     Route::middleware(AuthenticateApiToken::class.':write')->group(function () {
         Route::patch('/customers/network', [CustomerController::class, 'updateNetworkBatch'])->name('customers.network.batch');
