@@ -53,6 +53,9 @@
                     @if ($incident->resolved_at)
                         <div><dt class="text-xs text-slate-500">Selesai</dt><dd class="font-medium">{{ $incident->resolved_at->format('d/m/Y H:i') }}</dd></div>
                     @endif
+                    @if ($incident->visit_reason)
+                        <div class="sm:col-span-2"><dt class="text-xs text-slate-500">Alasan Kunjungan Teknisi</dt><dd class="mt-1 rounded-lg bg-orange-50 p-3 whitespace-pre-line wrap-break-word text-orange-900">{{ $incident->visit_reason }}</dd></div>
+                    @endif
                     @if ($incident->cause)
                         <div class="sm:col-span-2"><dt class="text-xs text-slate-500">Dugaan Penyebab</dt><dd class="mt-1 rounded-lg bg-slate-50 p-3 whitespace-pre-line wrap-break-word">{{ $incident->cause }}</dd></div>
                     @endif
@@ -151,7 +154,8 @@
                     @csrf
                     <h3 class="font-semibold">{{ $incident->technicians->isNotEmpty() ? 'Ubah Teknisi' : 'Tugaskan Teknisi' }}</h3>
                     <x-technician-picker :technicians="$technicians" :selected="$incident->technicians->modelKeys()" />
-                    <textarea name="notes" rows="2" class="input" placeholder="Instruksi untuk teknisi (opsional)"></textarea>
+                    @include('tickets.partials.visit-brief-fields', ['prefix' => 'gamas', 'value' => $incident->visit_reason, 'placeholder' => 'Contoh: Kabel feeder putus di tiang 21, 40 pelanggan LOS'])
+                    <textarea name="notes" rows="2" class="input" placeholder="Catatan tambahan (opsional)"></textarea>
                     <button class="btn-warning w-full"><i data-lucide="wrench" class="h-4 w-4"></i>Tugaskan</button>
                 </form>
             @endif

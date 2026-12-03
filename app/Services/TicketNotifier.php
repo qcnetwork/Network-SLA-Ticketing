@@ -62,7 +62,7 @@ class TicketNotifier
         $this->send($technicians, new InAppNotification(
             "{$ticket->ticket_number} · {$ticket->customer_name}",
             "Anda ditugaskan {$task}".($ticket->customer_address ? ": {$ticket->customer_address}" : '.')
-                .(! $ticket->isInstallation() && $ticket->visit_action ? " Tugas: {$ticket->visit_action}" : ''),
+                .(! $ticket->isInstallation() && $ticket->visit_reason ? " Alasan kunjungan: {$ticket->visit_reason}" : ''),
             self::path('tickets.show', $ticket),
             'wrench',
         ), $actor);

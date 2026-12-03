@@ -80,6 +80,8 @@ class IncidentController extends Controller
             'title' => $incident->title,
             'area' => $incident->area,
             'cause' => $incident->cause,
+            // Why Helpdesk sent technicians out; null until a crew was assigned.
+            'visit_reason' => $incident->visit_reason,
             'status' => $incident->status->value,
             'status_label' => $incident->status->label(),
             'is_open' => $incident->isOpen(),

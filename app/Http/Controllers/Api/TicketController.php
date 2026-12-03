@@ -123,8 +123,8 @@ class TicketController extends Controller
                 'odp_distance' => $ticket->odp_distance,
             ] : null,
             'incident' => $ticket->incident?->incident_number,
-            // Helpdesk's brief for the site visit: why the technician goes and what to do there.
-            'visit' => $ticket->visit_action ? ['reason' => $ticket->visit_reason, 'action' => $ticket->visit_action] : null,
+            // Why Helpdesk sent a technician on site; null until the ticket was escalated to a visit.
+            'visit_reason' => $ticket->visit_reason,
             // Why the ticket is on hold and since when; only while it is Pending.
             'pending' => $ticket->status === TicketStatus::PENDING
                 ? ['notes' => $ticket->pending_notes, 'since' => $ticket->pending_at?->toIso8601String()] : null,

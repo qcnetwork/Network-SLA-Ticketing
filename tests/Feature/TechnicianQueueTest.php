@@ -14,8 +14,8 @@ class TechnicianQueueTest extends TestCase
 {
     use RefreshDatabase;
 
-    /** Helpdesk's brief that every escalation to a site visit carries. */
-    private const VISIT = ['visit_reason' => 'Redaman tinggi dari OLT', 'visit_action' => 'Cek konektor ODP'];
+    /** Why Helpdesk sends a technician; every escalation to a site visit carries it. */
+    private const VISIT = ['visit_reason' => 'Redaman tinggi dari OLT'];
 
     private User $cs;
 
@@ -50,7 +50,7 @@ class TechnicianQueueTest extends TestCase
         $ticket = $this->checkedTicket();
         $this->actingAs($this->helpdesk)->get("/tickets/{$ticket->ticket_number}")->assertSee('Masukkan Antrian Teknisi');
 
-        $this->act($this->helpdesk, $ticket, 'ANTRI_TEKNISI', ['notes' => 'x'])->assertSessionHasErrors(['visit_reason', 'visit_action']);
+        $this->act($this->helpdesk, $ticket, 'ANTRI_TEKNISI', ['notes' => 'x'])->assertSessionHasErrors('visit_reason');
         $this->act($this->cs, $ticket, 'ANTRI_TEKNISI', self::VISIT + ['notes' => 'x'])->assertForbidden();
         $this->act($this->helpdesk, $ticket, 'ANTRI_TEKNISI', self::VISIT + ['notes' => 'LOS merah, perlu cek ODP', 'modem' => 'ZTE F609'])->assertSessionHasNoErrors();
 
@@ -102,30 +102,26 @@ class TechnicianQueueTest extends TestCase
         $this->assertSame(TicketStatus::MENUNGGU_KONFIRMASI, $ticket->fresh()->status);
     }
 
-    public function test_helpdesk_briefs_the_visit_and_the_technician_reads_it_on_site(): void
+    public function test_helpdesk_says_why_the_visit_is_needed_and_the_technician_reads_it_on_site(): void
     {
         $ticket = $this->checkedTicket();
         $this->actingAs($this->helpdesk)->get("/tickets/{$ticket->ticket_number}")->assertOk()
-            ->assertSee('Kenapa perlu kunjungan')->assertSee('Yang harus dikerjakan teknisi di lokasi');
+            ->assertSee('Kenapa perlu kunjungan teknisi')->assertDontSee('visit_action');
 
         $this->act($this->helpdesk, $ticket, 'PERLU_TEKNISI', ['technician_ids' => [$this->technician->id]])
-            ->assertSessionHasErrors(['visit_reason', 'visit_action']);
+            ->assertSessionHasErrors('visit_reason');
         $this->act($this->helpdesk, $ticket, 'PERLU_TEKNISI', [
             'technician_ids' => [$this->technician->id],
             'visit_reason' => 'Redaman -31 dBm dari OLT',
-            'visit_action' => 'Cek konektor ODP tiang 14, ganti patchcord',
         ])->assertSessionHasNoErrors();
 
         $ticket->refresh();
         $this->assertSame('Redaman -31 dBm dari OLT', $ticket->visit_reason);
-        $this->assertSame('Cek konektor ODP tiang 14, ganti patchcord', $ticket->visit_action);
-        $history = $ticket->histories()->reorder()->latest('id')->value('notes');
-        $this->assertStringContainsString('Redaman -31 dBm dari OLT', $history);
-        $this->assertStringContainsString('Cek konektor ODP tiang 14', $history);
-        $this->assertStringContainsString('Cek konektor ODP tiang 14', $this->technician->notifications()->latest()->first()->data['body'] ?? '');
+        $this->assertStringContainsString('Redaman -31 dBm dari OLT', $ticket->histories()->reorder()->latest('id')->value('notes'));
+        $this->assertStringContainsString('Redaman -31 dBm dari OLT', $this->technician->notifications()->latest()->first()->data['body'] ?? '');
 
         $this->actingAs($this->technician)->get("/tickets/{$ticket->ticket_number}")->assertOk()
-            ->assertSee('Tugas di Lokasi')->assertSee('Cek konektor ODP tiang 14, ganti patchcord');
+            ->assertSee('Alasan Kunjungan')->assertSee('Redaman -31 dBm dari OLT');
     }
 
     public function test_a_stalled_repair_goes_back_to_the_queue_and_is_handed_out_again(): void

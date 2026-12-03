@@ -278,7 +278,7 @@
                     @if ($ticket->closed_at)
                         <div><dt class="text-xs text-slate-500">Ditutup</dt><dd class="font-medium">{{ $ticket->closed_at->format('d/m/Y H:i') }}</dd></div>
                     @endif
-                    @foreach (['visit_reason' => 'Alasan Kunjungan Teknisi', 'visit_action' => 'Tugas Teknisi di Lokasi', 'remote_resolution_notes' => 'Solusi Remote', 'technician_notes' => 'Laporan Teknisi', 'confirmation_notes' => 'Konfirmasi Pelanggan'] as $field => $label)
+                    @foreach (['visit_reason' => 'Alasan Kunjungan Teknisi', 'remote_resolution_notes' => 'Solusi Remote', 'technician_notes' => 'Laporan Teknisi', 'confirmation_notes' => 'Konfirmasi Pelanggan'] as $field => $label)
                         @if ($ticket->$field)
                             <div class="sm:col-span-2"><dt class="text-xs text-slate-500">{{ $label }}</dt><dd class="mt-1 rounded-lg bg-slate-50 p-3 whitespace-pre-line wrap-break-word">{{ $ticket->$field }}</dd></div>
                         @endif
@@ -431,7 +431,7 @@
                             <span class="label">Teknisi</span>
                             <x-technician-picker :technicians="$technicians" :selected="$ticket->technicians->modelKeys()" />
                         </div>
-                        @include('tickets.partials.visit-brief-fields', ['prefix' => 'assign'])
+                        @include('tickets.partials.visit-brief-fields', ['prefix' => 'assign', 'value' => $ticket->visit_reason])
                         <div>
                             <label class="label" for="tech_notes">Catatan tambahan (opsional)</label>
                             <textarea id="tech_notes" name="notes" rows="2" class="input" placeholder="Contoh: Pelanggan minta datang setelah jam 1 siang"></textarea>
@@ -445,7 +445,7 @@
                             @csrf
                             <input type="hidden" name="modem" :value="modem">
                             <p class="text-xs text-slate-500">Perlu kunjungan teknisi, tapi belum ada teknisi yang tersedia. Tiket masuk Antrian Teknisi dan bisa ditugaskan nanti dari tiket ini.</p>
-                            @include('tickets.partials.visit-brief-fields', ['prefix' => 'queue'])
+                            @include('tickets.partials.visit-brief-fields', ['prefix' => 'queue', 'value' => $ticket->visit_reason])
                             <div>
                                 <label class="label" for="queue_notes">Catatan tambahan (opsional)</label>
                                 <textarea id="queue_notes" name="notes" rows="2" class="input" placeholder="Contoh: Pelanggan bisa dikunjungi besok pagi"></textarea>
@@ -456,14 +456,11 @@
                 </div>
             @endif
 
-            @if ($ticket->visit_action && in_array($status, [S::ANTRIAN_TEKNISI, S::PERBAIKAN], true))
-                {{-- What Helpdesk asked the technician to do on site, kept in view while they work. --}}
+            @if ($ticket->visit_reason && in_array($status, [S::ANTRIAN_TEKNISI, S::PERBAIKAN], true))
+                {{-- Why Helpdesk sent the technician, kept in view while they work. --}}
                 <section class="card border-l-4 border-l-orange-500 p-5">
-                    <h3 class="mb-3 flex items-center gap-2 font-semibold"><i data-lucide="clipboard-list" class="h-4 w-4 text-orange-500"></i>Tugas di Lokasi</h3>
-                    <dl class="space-y-3 text-sm">
-                        <div><dt class="text-xs text-slate-500">Kenapa perlu kunjungan</dt><dd class="font-medium wrap-break-word">{{ $ticket->visit_reason ?: '-' }}</dd></div>
-                        <div><dt class="text-xs text-slate-500">Yang harus dikerjakan</dt><dd class="mt-1 rounded-lg bg-orange-50 p-3 whitespace-pre-line wrap-break-word text-orange-900">{{ $ticket->visit_action }}</dd></div>
-                    </dl>
+                    <h3 class="mb-2 flex items-center gap-2 font-semibold"><i data-lucide="clipboard-list" class="h-4 w-4 text-orange-500"></i>Alasan Kunjungan</h3>
+                    <p class="rounded-lg bg-orange-50 p-3 text-sm whitespace-pre-line wrap-break-word text-orange-900">{{ $ticket->visit_reason }}</p>
                 </section>
             @endif
 

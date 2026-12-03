@@ -248,7 +248,6 @@ class TicketController extends Controller
         $data = $request->validate([
             'notes' => ['nullable', 'string', 'max:2000'],
             'visit_reason' => ['nullable', 'string', 'max:255'],
-            'visit_action' => ['nullable', 'string', 'max:2000'],
             'technician_ids' => ['nullable', 'array'],
             'technician_ids.*' => ['nullable', 'integer'],
             'modem' => ['nullable', 'string', 'max:100'],

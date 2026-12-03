@@ -39,19 +39,31 @@
     @endif
 
     {{-- Status summary --}}
-    <div @class(['mb-6 grid grid-cols-2 gap-3', 'sm:grid-cols-5 lg:grid-cols-10' => ! $isTechnician])>
-        <a href="{{ $query(['status' => null]) }}" class="card border-t-4 border-t-slate-700 p-4 transition hover:shadow-md">
-            <div class="text-xs font-medium text-slate-500">Total</div>
-            <div class="mt-1 text-2xl font-bold">{{ $total }}</div>
+    {{-- The total stands on its own beside the nodes, so the node cards always fill whole rows (5 × 2). --}}
+    @php
+        $openTotal = $total - ($counts[App\Enums\TicketStatus::TUTUP->value] ?? 0);
+    @endphp
+    <div @class(['mb-6 grid gap-3', 'lg:grid-cols-[14rem_1fr]' => ! $isTechnician, 'grid-cols-2' => $isTechnician])>
+        <a href="{{ $query(['status' => null]) }}"
+           @class(['card flex flex-col justify-between gap-3 border-l-4 border-l-slate-700 p-5 transition hover:shadow-md', 'ring-2 ring-indigo-400' => empty($filters['status'])])>
+            <div class="flex items-center gap-2 text-sm font-semibold text-slate-600"><i data-lucide="ticket" class="h-4 w-4"></i>Total Tiket</div>
+            <div class="text-4xl font-bold text-slate-900">{{ $total }}</div>
+            @unless ($isTechnician)
+                <div class="text-xs text-slate-500"><span class="font-semibold text-slate-700">{{ $openTotal }}</span> masih berjalan</div>
+            @endunless
         </a>
         {{-- Every node keeps its count here, even when its kanban column is hidden. --}}
-        @foreach ($summaryStatuses as $status)
-            <a href="{{ $query(['status' => $status->value]) }}"
-               @class(['card border-t-4 p-4 transition hover:shadow-md', $status->accentClasses(), 'ring-2 ring-indigo-400' => ($filters['status'] ?? null) === $status->value])>
-                <div class="flex items-center gap-1 text-xs font-medium text-slate-500"><i data-lucide="{{ $status->icon() }}" class="h-3 w-3"></i>{{ $status->label() }}</div>
-                <div class="mt-1 text-2xl font-bold">{{ $counts[$status->value] ?? 0 }}</div>
-            </a>
-        @endforeach
+        <div @class(['grid gap-3', 'grid-cols-2 sm:grid-cols-5' => ! $isTechnician])>
+            @foreach ($summaryStatuses as $status)
+                <a href="{{ $query(['status' => $status->value]) }}" title="{{ $status->label() }}"
+                   @class(['card flex flex-col justify-between border-t-4 px-3 py-2.5 transition hover:shadow-md', $status->accentClasses(), 'ring-2 ring-indigo-400' => ($filters['status'] ?? null) === $status->value])>
+                    <div class="flex min-w-0 items-center gap-1.5 text-xs font-medium text-slate-500">
+                        <i data-lucide="{{ $status->icon() }}" class="h-3.5 w-3.5 shrink-0"></i><span class="truncate">{{ $status->label() }}</span>
+                    </div>
+                    <div class="mt-1 text-2xl font-bold text-slate-900">{{ $counts[$status->value] ?? 0 }}</div>
+                </a>
+            @endforeach
+        </div>
     </div>
 
     {{-- Filters --}}
@@ -169,8 +181,8 @@
                                         <div class="text-sm font-semibold text-slate-800">{{ $ticket->customer_name }}</div>
                                         <div class="text-xs text-slate-500">{{ $ticket->category }}</div>
                                         <p class="mt-2 line-clamp-2 text-xs text-slate-600">{{ $ticket->complaint }}</p>
-                                        @if (in_array($ticket->status, [App\Enums\TicketStatus::ANTRIAN_TEKNISI, App\Enums\TicketStatus::PERBAIKAN], true) && $ticket->visit_action)
-                                            <p class="mt-2 line-clamp-2 rounded-md bg-orange-50 px-2 py-1 text-xs text-orange-800" title="{{ $ticket->visit_action }}"><i data-lucide="clipboard-list" class="mr-0.5 inline h-3 w-3"></i>{{ $ticket->visit_action }}</p>
+                                        @if (in_array($ticket->status, [App\Enums\TicketStatus::ANTRIAN_TEKNISI, App\Enums\TicketStatus::PERBAIKAN], true) && $ticket->visit_reason)
+                                            <p class="mt-2 line-clamp-2 rounded-md bg-orange-50 px-2 py-1 text-xs text-orange-800" title="{{ $ticket->visit_reason }}"><i data-lucide="clipboard-list" class="mr-0.5 inline h-3 w-3"></i>{{ $ticket->visit_reason }}</p>
                                         @endif
                                         @if ($ticket->status === App\Enums\TicketStatus::PENDING && $ticket->pending_notes)
                                             <p class="mt-2 line-clamp-3 rounded-md bg-indigo-50 px-2 py-1 text-xs text-indigo-800" title="{{ $ticket->pending_notes }}"><i data-lucide="pause-circle" class="mr-0.5 inline h-3 w-3"></i>{{ $ticket->pending_notes }}</p>

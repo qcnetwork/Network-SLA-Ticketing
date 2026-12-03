@@ -122,7 +122,7 @@ class IncidentWorkflowService
     }
 
     /**
-     * @param  array{notes?: ?string, technician_ids?: array<int>, estimated_resolved_at?: ?string, photos?: array<UploadedFile>}  $data
+     * @param  array{notes?: ?string, visit_reason?: ?string, technician_ids?: array<int>, estimated_resolved_at?: ?string, photos?: array<UploadedFile>}  $data
      */
     public function perform(Incident $incident, IncidentAction $action, User $actor, array $data = []): Incident
     {
@@ -140,6 +140,12 @@ class IncidentWorkflowService
             switch ($action) {
                 case IncidentAction::TUGASKAN_TEKNISI:
                     $technicians = $this->activeTechnicians($data['technician_ids'] ?? []);
+                    // Why the crew goes out; a change of crew may keep the reason given before.
+                    $reason = trim((string) ($data['visit_reason'] ?? '')) ?: $incident->visit_reason;
+                    if (! $reason) {
+                        throw ValidationException::withMessages(['visit_reason' => 'Tuliskan kenapa teknisi perlu datang ke lokasi']);
+                    }
+                    $incident->visit_reason = $reason;
                     // Adding a helper keeps the repair going; only a whole new crew has to start over.
                     if ($technicians->intersect($incident->technicians)->isEmpty()) {
                         $incident->repair_started_at = null;
@@ -147,8 +153,8 @@ class IncidentWorkflowService
                     $incident->technicians()->sync($technicians->modelKeys());
                     $incident->setRelation('technicians', $technicians);
                     $incident->status = IncidentStatus::PERBAIKAN;
-                    $description = "Teknisi [{$incident->technicianNames()}] ditugaskan menangani gamas."
-                        .($notes ? " Instruksi: {$notes}" : '');
+                    $description = "Teknisi [{$incident->technicianNames()}] ditugaskan menangani gamas. Alasan kunjungan: {$reason}"
+                        .($notes ? "\nCatatan: {$notes}" : '');
                     break;
 
                 case IncidentAction::MULAI_PERBAIKAN:

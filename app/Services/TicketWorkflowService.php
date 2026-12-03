@@ -1018,29 +1018,23 @@ class TicketWorkflowService
      * @return Collection<int, User>
      */
     /**
-     * Helpdesk's brief for the visit: why the technician has to go and what to do there. Both are required;
-     * a ticket waiting in Antrian Teknisi already carries them, so assigning it later may keep them.
+     * Why the technician has to go on site. Required; a ticket waiting in Antrian Teknisi already carries it,
+     * so assigning it later may keep it.
      *
-     * @param  array{visit_reason?: ?string, visit_action?: ?string}  $data
+     * @param  array{visit_reason?: ?string}  $data
      */
     private function fillVisitBrief(Ticket $ticket, array $data): void
     {
         $reason = trim((string) ($data['visit_reason'] ?? '')) ?: $ticket->visit_reason;
-        $action = trim((string) ($data['visit_action'] ?? '')) ?: $ticket->visit_action;
-        $missing = array_filter([
-            'visit_reason' => $reason ? null : 'Tuliskan kenapa teknisi perlu datang ke lokasi',
-            'visit_action' => $action ? null : 'Tuliskan apa yang harus dikerjakan teknisi di lokasi',
-        ]);
-        if ($missing) {
-            throw ValidationException::withMessages($missing);
+        if (! $reason) {
+            throw ValidationException::withMessages(['visit_reason' => 'Tuliskan kenapa teknisi perlu datang ke lokasi']);
         }
         $ticket->visit_reason = $reason;
-        $ticket->visit_action = $action;
     }
 
     private function visitBrief(Ticket $ticket): string
     {
-        return "Alasan kunjungan: {$ticket->visit_reason}\nTugas di lokasi: {$ticket->visit_action}";
+        return "Alasan kunjungan: {$ticket->visit_reason}";
     }
 
     private function activeTechnicians(array $ids, string $message): Collection

@@ -19,6 +19,9 @@ class IncidentWorkflowTest extends TestCase
 {
     use RefreshDatabase;
 
+    /** Why Helpdesk sends the crew; the first assignment needs it. */
+    private const VISIT = ['visit_reason' => 'Kabel feeder putus di tiang 21'];
+
     private User $cs;
 
     private User $helpdesk;
@@ -136,8 +139,8 @@ class IncidentWorkflowTest extends TestCase
         $this->assertNull($unrelated->incident_id);
 
         $this->actingAs($this->technician)->get("/gamas/{$incident->incident_number}")->assertForbidden();
-        $this->act($this->helpdesk, $incident, 'TUGASKAN_TEKNISI', ['technician_ids' => [$this->cs->id]])->assertSessionHasErrors('technician_ids');
-        $this->act($this->helpdesk, $incident, 'TUGASKAN_TEKNISI', ['technician_ids' => [$this->technician->id]])->assertSessionHasNoErrors();
+        $this->act($this->helpdesk, $incident, 'TUGASKAN_TEKNISI', self::VISIT + ['technician_ids' => [$this->cs->id]])->assertSessionHasErrors('technician_ids');
+        $this->act($this->helpdesk, $incident, 'TUGASKAN_TEKNISI', self::VISIT + ['technician_ids' => [$this->technician->id]])->assertSessionHasNoErrors();
         $this->actingAs($this->technician)->get("/gamas/{$incident->incident_number}")->assertOk();
 
         $this->act($this->technician, $incident, 'GAMAS_SELESAI', ['notes' => 'Too early'])->assertSessionHasErrors('action');
@@ -164,6 +167,29 @@ class IncidentWorkflowTest extends TestCase
             ->assertSessionHasErrors('action');
     }
 
+    public function test_helpdesk_says_why_the_crew_goes_out_and_the_api_shares_it(): void
+    {
+        $incident = $this->createIncident();
+        $this->actingAs($this->helpdesk)->get("/gamas/{$incident->incident_number}")->assertOk()->assertSee('Kenapa perlu kunjungan teknisi');
+
+        $this->act($this->helpdesk, $incident, 'TUGASKAN_TEKNISI', ['technician_ids' => [$this->technician->id]])->assertSessionHasErrors('visit_reason');
+        $this->act($this->helpdesk, $incident, 'TUGASKAN_TEKNISI', ['technician_ids' => [$this->technician->id], 'visit_reason' => 'Feeder putus di tiang 21'])
+            ->assertSessionHasNoErrors();
+        $incident->refresh();
+        $this->assertSame('Feeder putus di tiang 21', $incident->visit_reason);
+        $this->assertStringContainsString('Feeder putus di tiang 21', $incident->updates()->reorder()->latest('id')->value('notes'));
+        $this->actingAs($this->technician)->get("/gamas/{$incident->incident_number}")->assertOk()->assertSee('Feeder putus di tiang 21');
+
+        // Another crew later keeps the reason given before.
+        $partner = $this->userWithRole(Role::TEKNISI);
+        $this->act($this->helpdesk, $incident, 'TUGASKAN_TEKNISI', ['technician_ids' => [$partner->id]])->assertSessionHasNoErrors();
+        $this->assertSame('Feeder putus di tiang 21', $incident->fresh()->visit_reason);
+
+        config(['services.customer_api.tokens' => [str_repeat('a', 40)]]);
+        $this->withToken(str_repeat('a', 40))->getJson("/api/v1/incidents/{$incident->incident_number}")
+            ->assertOk()->assertJsonPath('data.visit_reason', 'Feeder putus di tiang 21');
+    }
+
     public function test_gamas_can_be_assigned_to_several_technicians(): void
     {
         $partner = $this->userWithRole(Role::TEKNISI);
@@ -172,7 +198,7 @@ class IncidentWorkflowTest extends TestCase
 
         $this->act($this->helpdesk, $incident, 'TUGASKAN_TEKNISI', ['technician_ids' => [$this->technician->id, $this->cs->id]])
             ->assertSessionHasErrors('technician_ids');
-        $this->act($this->helpdesk, $incident, 'TUGASKAN_TEKNISI', ['technician_ids' => [$this->technician->id, $partner->id]])
+        $this->act($this->helpdesk, $incident, 'TUGASKAN_TEKNISI', self::VISIT + ['technician_ids' => [$this->technician->id, $partner->id]])
             ->assertSessionHasNoErrors();
         $this->assertEqualsCanonicalizing([$this->technician->id, $partner->id], $incident->technicians()->pluck('users.id')->all());
         $this->actingAs($helper)->get("/gamas/{$incident->incident_number}")->assertForbidden();
@@ -185,7 +211,7 @@ class IncidentWorkflowTest extends TestCase
         $this->assertNotNull($incident->fresh()->repair_started_at);
         $this->actingAs($this->technician)->get("/gamas/{$incident->incident_number}")->assertForbidden();
 
-        $this->act($this->helpdesk, $incident, 'TUGASKAN_TEKNISI', ['technician_ids' => [$this->technician->id]])->assertSessionHasNoErrors();
+        $this->act($this->helpdesk, $incident, 'TUGASKAN_TEKNISI', self::VISIT + ['technician_ids' => [$this->technician->id]])->assertSessionHasNoErrors();
         $this->assertNull($incident->fresh()->repair_started_at);
     }
 
@@ -213,7 +239,7 @@ class IncidentWorkflowTest extends TestCase
     public function test_technician_loses_access_once_the_gamas_is_closed(): void
     {
         $incident = $this->createIncident();
-        $this->act($this->helpdesk, $incident, 'TUGASKAN_TEKNISI', ['technician_ids' => [$this->technician->id]])->assertSessionHasNoErrors();
+        $this->act($this->helpdesk, $incident, 'TUGASKAN_TEKNISI', self::VISIT + ['technician_ids' => [$this->technician->id]])->assertSessionHasNoErrors();
         $this->actingAs($this->technician)->get("/gamas/{$incident->incident_number}")->assertOk();
 
         $incident->update(['status' => IncidentStatus::SELESAI]);

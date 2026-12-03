@@ -21,8 +21,8 @@ class TicketWorkflowTest extends TestCase
 {
     use RefreshDatabase;
 
-    /** Helpdesk's brief that every escalation to a site visit carries. */
-    private const VISIT = ['visit_reason' => 'Redaman tinggi dari OLT', 'visit_action' => 'Cek konektor ODP'];
+    /** Why Helpdesk sends a technician; every escalation to a site visit carries it. */
+    private const VISIT = ['visit_reason' => 'Redaman tinggi dari OLT'];
 
     private User $cs;
 

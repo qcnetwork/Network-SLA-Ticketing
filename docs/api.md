@@ -216,7 +216,7 @@ Filter bisa digabung, mis. `/tickets?kind=GANGGUAN&open=1&customer_id=202501058`
   },
   "installation": null,
   "incident": null,
-  "visit": { "reason": "Redaman -31 dBm dari OLT", "action": "Cek konektor ODP tiang 14, ganti patchcord bila rusak" },
+  "visit_reason": "Redaman -31 dBm dari OLT, tidak bisa diperbaiki remote",
   "pending": null,
   "helpdesk": "Andi",
   "technicians": ["Budi", "Tim Baim"],
@@ -236,7 +236,7 @@ Filter bisa digabung, mis. `/tickets?kind=GANGGUAN&open=1&customer_id=202501058`
 | `priority` | `TINGGI`, `SEDANG`, `RENDAH` |
 | `installation` | Hanya untuk PSB: `package`, `sales`, `odp`, `odp_latitude`, `odp_longitude`, `odp_distance` (meter). `null` untuk gangguan |
 | `incident` | Nomor gamas bila tiket masuk gangguan massal |
-| `visit` | Brief kunjungan dari Helpdesk: `reason` (kenapa teknisi perlu datang) dan `action` (yang dikerjakan di lokasi). `null` bila belum pernah dieskalasi ke teknisi |
+| `visit_reason` | Alasan Helpdesk mengirim teknisi ke lokasi (diisi saat Perlu Teknisi / Antrian Teknisi). `null` bila tiket belum pernah butuh kunjungan. Nilai terakhir tetap tersimpan setelah tiket selesai |
 | `pending` | Hanya saat status `PENDING`: `notes` (alasan / yang ditunggu) dan `since`. Selain itu `null` |
 | `helpdesk` | Helpdesk yang menangani |
 | `technicians` | Nama teknisi yang ditugaskan |
@@ -287,6 +287,7 @@ Nomor gamas berformat `GMS-YYYYMMDD-NN`.
   "title": "FO putus jalur utama",
   "area": "Desa Makam Dowo",
   "cause": "Kabel tertabrak truk",
+  "visit_reason": "Kabel feeder putus di tiang 21, perlu sambung ulang",
   "status": "PERBAIKAN",
   "status_label": "Perbaikan",
   "is_open": true,
@@ -299,6 +300,8 @@ Nomor gamas berformat `GMS-YYYYMMDD-NN`.
   "updated_at": "2026-12-03T10:00:00+07:00"
 }
 ```
+
+`visit_reason` berisi alasan Helpdesk mengirim teknisi ke lokasi gamas (diisi saat Tugaskan Teknisi). `null` bila belum ada teknisi yang ditugaskan.
 
 ### `GET /incidents/{nomor}`
 
