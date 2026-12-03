@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\ApiDocController;
 use App\Http\Controllers\ArchiveController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\ComplaintBoardController;
@@ -47,6 +48,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/notifications/history', [NotificationController::class, 'history'])->name('notifications.history');
     Route::get('/notifications/{id}/open', [NotificationController::class, 'open'])->name('notifications.open');
     Route::post('/notifications/read-all', [NotificationController::class, 'readAll'])->name('notifications.read-all');
+
+    // API guide for connecting other applications: any signed-in user, typed in by hand (no menu link).
+    Route::get('/webdocapi', ApiDocController::class)->name('api-doc');
 
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::put('/profile/password', [ProfileController::class, 'updatePassword'])->name('profile.password');
