@@ -35,6 +35,12 @@ return [
         'write_tokens' => array_values(array_filter(array_map('trim', explode(',', (string) env('CUSTOMER_API_WRITE_TOKENS', ''))))),
     ],
 
+    // NETA, the Telegram group bot: told whenever a ticket enters Antrian Teknisi or Perbaikan, or its crew changes.
+    'neta_webhook' => [
+        'url' => env('NETA_WEBHOOK_URL'),
+        'secret' => env('NETA_WEBHOOK_SECRET'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

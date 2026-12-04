@@ -36,5 +36,8 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <!-- Tests must never post to the real NETA bot, whatever .env holds. -->
+        <env name="NETA_WEBHOOK_URL" value="" force="true"/>
+        <env name="NETA_WEBHOOK_SECRET" value="" force="true"/>
     </php>
 </phpunit>

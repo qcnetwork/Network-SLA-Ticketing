@@ -9,6 +9,7 @@ use App\Enums\TicketKind;
 use App\Enums\TicketPriority;
 use App\Enums\TicketStatus;
 use App\Models\Concerns\HasTechnicians;
+use App\Services\NetaWebhook;
 use App\Services\TelegramTicketList;
 use App\Services\TicketNotifier;
 use App\Support\GeoLocation;
@@ -66,10 +67,15 @@ class Ticket extends Model
         });
 
         // created/updated rather than saved: wasRecentlyCreated stays true for later saves in the same request.
-        static::created(fn (Ticket $ticket) => app(TicketNotifier::class)->statusChanged($ticket, auth()->user()));
+        // NETA (the Telegram group bot) hears about tickets reaching Antrian Teknisi and Perbaikan.
+        static::created(function (Ticket $ticket) {
+            app(TicketNotifier::class)->statusChanged($ticket, auth()->user());
+            app(NetaWebhook::class)->ticketMoved($ticket);
+        });
         static::updated(function (Ticket $ticket) {
             if ($ticket->wasChanged('status')) {
                 app(TicketNotifier::class)->statusChanged($ticket, auth()->user());
+                app(NetaWebhook::class)->ticketMoved($ticket);
             }
         });
     }

@@ -405,6 +405,8 @@ class TicketWorkflowService
                     $ticket->setRelation('technicians', $technicians);
                     // The status stays Perbaikan, so only the newly added technicians hear about it.
                     $this->notifier->techniciansAssigned($ticket, $technicians->diff($current), $actor);
+                    // NETA posts the new crew to the group even though the node did not change.
+                    app(NetaWebhook::class)->crewChanged($ticket);
                     $description = "Helpdesk ({$actor->name}) mengubah teknisi dari [".($current->pluck('name')->implode(', ') ?: '-')
                         ."] menjadi [{$ticket->technicianNames()}]. Alasan: {$notes}";
                     break;
