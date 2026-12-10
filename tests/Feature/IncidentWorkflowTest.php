@@ -167,6 +167,50 @@ class IncidentWorkflowTest extends TestCase
             ->assertSessionHasErrors('action');
     }
 
+    public function test_a_ticket_still_in_trouble_after_its_gamas_can_join_another_gamas(): void
+    {
+        $ticket = Ticket::factory()->create();
+        $first = $this->createIncident([$ticket->id]);
+
+        // While waiting on the first gamas it cannot be pulled into a second one.
+        $second = $this->createIncident();
+        $this->actingAs($this->helpdesk)->post("/gamas/{$second->incident_number}/tickets", ['ticket_ids' => [$ticket->id]])
+            ->assertSessionHasErrors('ticket_ids');
+        $this->assertSame($first->id, $ticket->fresh()->incident_id);
+
+        // The first gamas ends, but the customer is still down.
+        $this->act($this->helpdesk, $first, 'GAMAS_SELESAI', ['notes' => 'Sambung ulang feeder'])->assertSessionHasNoErrors();
+        $this->actingAs($this->cs)->post("/tickets/{$ticket->ticket_number}/actions/KONFIRMASI_TERKENDALA")->assertSessionHasNoErrors();
+        $this->assertSame(TicketStatus::CEK_ULANG, $ticket->fresh()->status);
+
+        $this->actingAs($this->helpdesk)->get("/tickets/{$ticket->ticket_number}")->assertOk()
+            ->assertSee('Masukkan ke Gamas')->assertSee('Pernah Masuk Gamas');
+        $this->actingAs($this->helpdesk)->get("/gamas/{$second->incident_number}")->assertOk()->assertSee($ticket->ticket_number);
+
+        $this->actingAs($this->helpdesk)->post("/gamas/{$second->incident_number}/tickets", ['ticket_ids' => [$ticket->id]])
+            ->assertSessionHasNoErrors();
+        $ticket->refresh();
+        $this->assertSame(TicketStatus::GAMAS, $ticket->status);
+        $this->assertSame($second->id, $ticket->incident_id);
+        $this->assertStringContainsString("Sebelumnya pernah masuk gamas {$first->incident_number}", $ticket->histories()->reorder()->latest('id')->first()->notes);
+
+        // Both gamas list it; only the open one counts it as waiting, and closing the old one changes nothing.
+        $this->assertTrue($first->tickets()->whereKey($ticket->id)->exists());
+        $this->assertTrue($second->tickets()->whereKey($ticket->id)->exists());
+        $this->assertSame(1, $first->fresh()->loadCount('tickets')->tickets_count);
+        $this->actingAs($this->helpdesk)->get("/tickets/{$ticket->ticket_number}")->assertOk()
+            ->assertSee('Bagian dari Gamas')->assertSee('Gamas sebelumnya')->assertSee($first->incident_number);
+
+        // Taken out of the second gamas, it points back at the first and leaves the second's list.
+        $this->actingAs($this->helpdesk)->delete("/gamas/{$second->incident_number}/tickets/{$ticket->ticket_number}")
+            ->assertSessionHasNoErrors();
+        $ticket->refresh();
+        $this->assertSame(TicketStatus::ANTRIAN_HELPDESK, $ticket->status);
+        $this->assertSame($first->id, $ticket->incident_id);
+        $this->assertFalse($second->tickets()->whereKey($ticket->id)->exists());
+        $this->assertTrue($first->tickets()->whereKey($ticket->id)->exists());
+    }
+
     public function test_helpdesk_says_why_the_crew_goes_out_and_the_api_shares_it(): void
     {
         $incident = $this->createIncident();

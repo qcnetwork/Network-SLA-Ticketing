@@ -48,7 +48,7 @@ class IncidentController extends Controller
     public function show(string $number): JsonResponse
     {
         $incident = Incident::query()
-            ->with(['technicians:id,name', 'tickets:id,incident_id,ticket_number,customer_id,customer_name,status', 'updates'])
+            ->with(['technicians:id,name', 'tickets:tickets.id,tickets.ticket_number,tickets.customer_id,tickets.customer_name,tickets.status', 'updates'])
             ->withCount('tickets')
             ->where('incident_number', $number)
             ->first();

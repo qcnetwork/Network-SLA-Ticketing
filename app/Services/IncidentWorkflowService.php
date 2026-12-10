@@ -25,7 +25,9 @@ use Illuminate\Validation\ValidationException;
 class IncidentWorkflowService
 {
     /**
-     * Ticket statuses that can still be pulled into a gamas. Resolved or closed tickets are left alone.
+     * Ticket statuses that can still be pulled into a gamas. Resolved or closed tickets are left alone, and so
+     * is a ticket waiting on an open gamas (status GAMAS). One whose earlier gamas ended and that is still or
+     * again in trouble (e.g. Cek Ulang) may join another gamas.
      */
     public const LINKABLE_STATUSES = [
         TicketStatus::PROSES_CS,
@@ -107,7 +109,13 @@ class IncidentWorkflowService
                 throw ValidationException::withMessages(['ticket' => "Tiket {$ticket->ticket_number} tidak sedang menunggu gamas ini"]);
             }
 
-            $ticket->update(['status' => TicketStatus::ANTRIAN_HELPDESK, 'incident_id' => null]);
+            // Not part of this gamas after all: it leaves the gamas's list and points back at the gamas it was
+            // in before, if any.
+            $incident->tickets()->detach($ticket->id);
+            $ticket->update([
+                'status' => TicketStatus::ANTRIAN_HELPDESK,
+                'incident_id' => $ticket->incidents()->reorder()->latest('incident_ticket.created_at')->latest('incidents.id')->value('incidents.id'),
+            ]);
             $ticket->histories()->create([
                 'user_id' => $actor->id,
                 'actor_name' => $actor->name,
@@ -222,13 +230,14 @@ class IncidentWorkflowService
     private function attachTickets(Incident $incident, array $ticketIds, User $actor): int
     {
         $tickets = Ticket::query()->lockForUpdate()
+            ->with('incident')
             ->whereIn('id', $ticketIds)
-            ->whereNull('incident_id')
             ->whereIn('status', self::LINKABLE_STATUSES)
             ->get();
 
         foreach ($tickets as $ticket) {
             $previous = $ticket->status;
+            $earlier = $ticket->incident;
             // A repair visit already in progress is superseded by the gamas repair.
             $ticket->update(['status' => TicketStatus::GAMAS, 'incident_id' => $incident->id, 'repair_started_at' => null]);
             $ticket->histories()->create([
@@ -237,7 +246,8 @@ class IncidentWorkflowService
                 'action' => TicketAction::GABUNG_GAMAS,
                 'from_status' => $previous,
                 'to_status' => TicketStatus::GAMAS,
-                'notes' => "Terdampak gangguan massal {$incident->incident_number}: {$incident->title} ({$incident->area}).",
+                'notes' => "Terdampak gangguan massal {$incident->incident_number}: {$incident->title} ({$incident->area})."
+                    .($earlier ? "\nSebelumnya pernah masuk gamas {$earlier->incident_number}." : ''),
             ]);
         }
 
@@ -255,7 +265,8 @@ class IncidentWorkflowService
      */
     private function resolveTickets(Incident $incident, User $actor): int
     {
-        $tickets = $incident->tickets()->lockForUpdate()->where('status', TicketStatus::GAMAS)->get();
+        $tickets = $incident->tickets()->lockForUpdate()
+            ->where('tickets.status', TicketStatus::GAMAS)->where('tickets.incident_id', $incident->id)->get();
 
         foreach ($tickets as $ticket) {
             $ticket->update(['status' => TicketStatus::MENUNGGU_KONFIRMASI, 'resolved_at' => $incident->resolved_at]);

@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
@@ -52,6 +53,13 @@ class Ticket extends Model
             }
         });
         static::deleted(fn () => TelegramTicketList::queueRefresh());
+
+        // Joining a gamas, whether made straight into it or linked later, is kept in its history.
+        static::saved(function (Ticket $ticket) {
+            if ($ticket->incident_id && ($ticket->wasRecentlyCreated || $ticket->wasChanged('incident_id'))) {
+                $ticket->incidents()->syncWithoutDetaching([$ticket->incident_id]);
+            }
+        });
 
         // The customer's modem stays with them: a new ticket (or one moved to another customer ID) starts
         // with it, and a modem typed on their latest ticket replaces it. Clearing it on a ticket keeps it.
@@ -175,9 +183,16 @@ class Ticket extends Model
         return $this->belongsTo(User::class, 'assigned_helpdesk_id');
     }
 
+    /** The gamas the ticket is in now, or the last one it was in. */
     public function incident(): BelongsTo
     {
         return $this->belongsTo(Incident::class);
+    }
+
+    /** Every gamas the ticket has been part of, oldest first. */
+    public function incidents(): BelongsToMany
+    {
+        return $this->belongsToMany(Incident::class)->withTimestamps()->orderBy('incident_ticket.created_at')->orderBy('incidents.id');
     }
 
     public function histories(): HasMany

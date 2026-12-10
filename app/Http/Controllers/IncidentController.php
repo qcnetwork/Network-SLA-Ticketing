@@ -106,7 +106,7 @@ class IncidentController extends Controller
         $count = $this->workflow->linkTickets($incident, $data['ticket_ids'], $request->user());
 
         if ($count === 0) {
-            return back()->withErrors(['ticket_ids' => 'Tidak ada tiket yang bisa ditautkan (sudah masuk gamas lain atau sudah diselesaikan)']);
+            return back()->withErrors(['ticket_ids' => 'Tidak ada tiket yang bisa ditautkan (sedang menunggu gamas lain atau sudah diselesaikan)']);
         }
 
         return back()->with('success', "{$count} tiket ditautkan ke gamas {$incident->incident_number}");
@@ -129,14 +129,13 @@ class IncidentController extends Controller
     }
 
     /**
-     * Open customer tickets that are not part of any gamas yet.
+     * Open customer tickets not waiting on a gamas now, including those whose earlier gamas ended.
      *
      * @return Collection<int, Ticket>
      */
     private function linkableTickets(): Collection
     {
         return Ticket::query()
-            ->whereNull('incident_id')
             ->whereIn('status', IncidentWorkflowService::LINKABLE_STATUSES)
             ->latest()
             ->get();

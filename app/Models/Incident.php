@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
@@ -40,9 +41,13 @@ class Incident extends Model
         return $this->belongsTo(User::class, 'created_by_id');
     }
 
-    public function tickets(): HasMany
+    /**
+     * Every ticket that has been part of this gamas, including those that later joined another one.
+     * A ticket waits on this gamas only while its incident_id still points here.
+     */
+    public function tickets(): BelongsToMany
     {
-        return $this->hasMany(Ticket::class)->orderBy('id');
+        return $this->belongsToMany(Ticket::class)->withTimestamps()->orderBy('tickets.id');
     }
 
     public function updates(): HasMany

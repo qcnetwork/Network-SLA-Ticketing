@@ -634,7 +634,7 @@
 
             @if ($ticket->incident)
                 <div class="card space-y-3 border-l-4 border-l-red-600 p-5">
-                    <h3 class="flex items-center gap-2 font-semibold"><i data-lucide="radio-tower" class="h-4 w-4 text-red-600"></i>Bagian dari Gamas</h3>
+                    <h3 class="flex items-center gap-2 font-semibold"><i data-lucide="radio-tower" class="h-4 w-4 text-red-600"></i>{{ $status === S::GAMAS ? 'Bagian dari Gamas' : 'Pernah Masuk Gamas' }}</h3>
                     <div>
                         <a href="{{ route('incidents.show', $ticket->incident) }}" class="font-mono text-sm font-semibold text-indigo-700 hover:underline">{{ $ticket->incident->incident_number }}</a>
                         <span class="badge ml-1 {{ $ticket->incident->status->badgeClasses() }}">{{ $ticket->incident->status->label() }}</span>
@@ -642,6 +642,14 @@
                     <p class="text-sm text-slate-600">{{ $ticket->incident->title }} · {{ $ticket->incident->area }}</p>
                     @if ($ticket->incident->estimated_resolved_at && $ticket->incident->isOpen())
                         <p class="text-xs text-slate-500">Estimasi selesai {{ $ticket->incident->estimated_resolved_at->format('d/m/Y H:i') }}</p>
+                    @endif
+                    @php($earlierIncidents = $ticket->incidents->reject(fn ($incident) => $incident->id === $ticket->incident_id))
+                    @if ($earlierIncidents->isNotEmpty())
+                        <p class="text-xs text-slate-500">Gamas sebelumnya:
+                            @foreach ($earlierIncidents as $earlier)
+                                <a href="{{ route('incidents.show', $earlier) }}" class="font-mono font-semibold text-indigo-700 hover:underline">{{ $earlier->incident_number }}</a>@if (! $loop->last), @endif
+                            @endforeach
+                        </p>
                     @endif
                     @if ($status === S::GAMAS && $ticket->incident->isOpen() && auth()->user()->can('perform', [$ticket->incident, App\Enums\IncidentAction::TIKET_DILEPAS]))
                         <form method="POST" action="{{ route('incidents.tickets.detach', [$ticket->incident, $ticket]) }}" data-confirm="Lepas tiket ini dari gamas? Tiket akan kembali ke Antrian Helpdesk.">

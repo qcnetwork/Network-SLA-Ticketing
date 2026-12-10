@@ -14,7 +14,9 @@
         $canLink = $can(IA::TIKET_DITAUTKAN);
         $canDetach = $can(IA::TIKET_DILEPAS);
         $actionUrl = fn (IA $action) => route('incidents.perform', [$incident, $action->value]);
-        $waiting = $incident->tickets->where('status', S::GAMAS)->count();
+        // A listed ticket may since have joined another gamas; only those still pointing here wait on this one.
+        $waitsHere = fn ($ticket) => $ticket->status === S::GAMAS && $ticket->incident_id === $incident->id;
+        $waiting = $incident->tickets->filter($waitsHere)->count();
     @endphp
 
     <a href="{{ route('incidents.index') }}" class="mb-4 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-indigo-700">
@@ -108,7 +110,7 @@
                                     <td class="py-2 pr-3"><x-status-badge :status="$ticket->status" /></td>
                                     @if ($canDetach)
                                         <td class="py-2 text-right">
-                                            @if ($ticket->status === S::GAMAS)
+                                            @if ($waitsHere($ticket))
                                                 <form method="POST" action="{{ route('incidents.tickets.detach', [$incident, $ticket]) }}" data-confirm="Lepas tiket {{ $ticket->ticket_number }} dari gamas? Tiket akan kembali ke Antrian Helpdesk.">
                                                     @csrf
                                                     @method('DELETE')

@@ -141,8 +141,8 @@ class TicketController extends Controller
             'categories' => TicketCategory::activeNames(),
             'waTypes' => WhatsAppTemplateService::TYPES,
             'openIncidents' => Incident::query()->open()->latest()->get(),
-            'canJoinIncident' => $ticket->incident_id === null
-                && in_array($ticket->status, IncidentWorkflowService::LINKABLE_STATUSES, true)
+            // A ticket whose earlier gamas ended may join another; GAMAS itself is not linkable.
+            'canJoinIncident' => in_array($ticket->status, IncidentWorkflowService::LINKABLE_STATUSES, true)
                 && request()->user()->hasRole(...IncidentAction::TIKET_DITAUTKAN->allowedRoles()),
         ]);
     }
