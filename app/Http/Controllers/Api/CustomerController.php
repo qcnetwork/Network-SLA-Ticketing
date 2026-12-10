@@ -134,23 +134,6 @@ class CustomerController extends Controller
     /** @return array<string, mixed> */
     private function present(Customer $customer): array
     {
-        return [
-            'id' => $customer->code,
-            'name' => $customer->name,
-            'phone' => $customer->phone ?: null,
-            'address' => $customer->address,
-            'latitude' => $customer->latitude,
-            'longitude' => $customer->longitude,
-            'maps_url' => $customer->mapsUrl(),
-            'network' => [
-                'olt' => $customer->olt,
-                'odc' => $customer->odc,
-                'odp' => $customer->odp,
-                'odp_port' => $customer->odp_port,
-                'updated_at' => $customer->network_updated_at?->toIso8601String(),
-            ],
-            'created_at' => $customer->created_at?->toIso8601String(),
-            'updated_at' => $customer->updated_at?->toIso8601String(),
-        ];
+        return $customer->toDirectoryArray();
     }
 }

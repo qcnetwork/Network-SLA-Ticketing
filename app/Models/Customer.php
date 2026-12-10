@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\CustomerWebhook;
 use App\Support\GeoLocation;
 use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Builder;
@@ -15,6 +16,12 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class Customer extends Model
 {
     protected $guarded = ['id'];
+
+    protected static function booted(): void
+    {
+        // The GIS keeps a copy of the directory; it hears of every change right after the response.
+        static::saved(fn () => app(CustomerWebhook::class)->queue());
+    }
 
     protected function casts(): array
     {
@@ -91,5 +98,32 @@ class Customer extends Model
     public function tickets(): HasMany
     {
         return $this->hasMany(Ticket::class, 'customer_id', 'code');
+    }
+
+    /**
+     * The customer as other applications see it, in the API and in the webhook to the GIS.
+     *
+     * @return array<string, mixed>
+     */
+    public function toDirectoryArray(): array
+    {
+        return [
+            'id' => $this->code,
+            'name' => $this->name,
+            'phone' => $this->phone ?: null,
+            'address' => $this->address,
+            'latitude' => $this->latitude,
+            'longitude' => $this->longitude,
+            'maps_url' => $this->mapsUrl(),
+            'network' => [
+                'olt' => $this->olt,
+                'odc' => $this->odc,
+                'odp' => $this->odp,
+                'odp_port' => $this->odp_port,
+                'updated_at' => $this->network_updated_at?->toIso8601String(),
+            ],
+            'created_at' => $this->created_at?->toIso8601String(),
+            'updated_at' => $this->updated_at?->toIso8601String(),
+        ];
     }
 }

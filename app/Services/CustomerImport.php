@@ -104,6 +104,8 @@ class CustomerImport
                     DB::table('customers')->where('id', $id)->update($fill + ['updated_at' => $now]);
                 }
             });
+            // Written without model events, so the GIS is told here.
+            app(CustomerWebhook::class)->queue();
         }
 
         return $report;

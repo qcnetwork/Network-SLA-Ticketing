@@ -35,6 +35,12 @@ return [
         'write_tokens' => array_values(array_filter(array_map('trim', explode(',', (string) env('CUSTOMER_API_WRITE_TOKENS', ''))))),
     ],
 
+    // Where the ticketing app pushes every customer change (the GIS / FTTH mapping app), signed with the secret.
+    'customer_webhook' => [
+        'url' => env('CUSTOMER_WEBHOOK_URL'),
+        'secret' => env('CUSTOMER_WEBHOOK_SECRET'),
+    ],
+
     // NETA, the Telegram group bot: told whenever a ticket enters Antrian Teknisi or Perbaikan, or its crew changes.
     'neta_webhook' => [
         'url' => env('NETA_WEBHOOK_URL'),

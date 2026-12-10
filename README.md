@@ -99,6 +99,13 @@ Masuk sebagai SPV, buka **Pengaturan**, lalu isi Bot Token dan Group Chat ID. Se
 
 Pesan dikirim setelah halaman selesai dimuat, jadi request pengguna tidak ikut lambat dan tidak perlu menjalankan queue worker.
 
+## Sinkron Pelanggan ke GIS
+
+Ticketing adalah pusat data pelanggan. Setiap pelanggan yang dibuat atau diubah (dari tiket, impor, atau isian OLT/ODP
+dari GIS) langsung dikirim ke aplikasi GIS lewat webhook bertanda tangan, dan dikirim ulang tiap menit bila GIS sedang
+mati. Atur `CUSTOMER_WEBHOOK_URL` dan `CUSTOMER_WEBHOOK_SECRET` di `.env`, lalu jalankan
+`php artisan customers:push-gis --all` sekali. Panduan lengkap dan kode penerima untuk GIS: `docs/gis-customer-webhook.md`.
+
 ## Google Spreadsheet Gudang
 
 Setiap mutasi stok (masuk, kirim, retur, pakai, jual, koreksi) ikut ditulis ke Google Spreadsheet: tab **Mutasi** berisi log, tab **Stok** berisi stok terkini per gudang. Pemasangan cukup sekali: ikuti langkah di bagian atas `docs/google-sheets-gudang.gs`, lalu isi URL Web App di **Pengaturan → Google Spreadsheet Gudang**.

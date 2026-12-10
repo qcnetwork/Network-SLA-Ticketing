@@ -18,6 +18,8 @@ Schedule::command('db:backup')->dailyAt('23:30')->withoutOverlapping();
 Schedule::command('inventory:sync-sheet')->everyFiveMinutes()->withoutOverlapping();
 // Removed devices still with a technician past the deadline: the warehouse is reminded, once a day per device.
 Schedule::command('removed-devices:remind')->hourly()->withoutOverlapping();
+// Catches up customer changes the GIS missed while it was down.
+Schedule::command('customers:push-gis')->everyMinute()->withoutOverlapping();
 // Retries ticket events the NETA Telegram bot has not accepted yet.
 Schedule::command('neta:deliver')->everyMinute()->withoutOverlapping();
 Schedule::call(fn () => DB::table('neta_deliveries')->where('created_at', '<', now()->subDays(30))->delete())
