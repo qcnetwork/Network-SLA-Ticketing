@@ -66,6 +66,10 @@
                                         <div class="mt-1 inline-flex items-center gap-1 rounded bg-indigo-50 px-1.5 py-0.5 text-[11px] font-medium text-indigo-700"><i data-lucide="package" class="h-3 w-3"></i>{{ $ticket->package }}</div>
                                     @endif
                                     <div class="mt-1 line-clamp-2 text-xs break-all text-slate-500">{{ $ticket->customer_address }}</div>
+                                    @if ($ticket->status === TicketStatus::PSB_TANYA && $ticket->pending_at)
+                                        <p class="mt-2 line-clamp-3 rounded-md bg-sky-50 px-2 py-1 text-xs text-sky-800" title="{{ $ticket->pending_notes }}"><i data-lucide="message-circle" class="mr-0.5 inline h-3 w-3"></i>{{ $ticket->pending_notes }}</p>
+                                        <div class="mt-1 text-[11px] text-sky-700">Tutup otomatis {{ $ticket->pending_at->copy()->addDays(App\Models\Ticket::INQUIRY_TIMEOUT_DAYS)->diffForHumans() }}</div>
+                                    @endif
                                     @if ($ticket->technicians->isNotEmpty())
                                         <div class="mt-2 flex items-center gap-1 text-xs text-orange-700"><i data-lucide="wrench" class="h-3.5 w-3.5"></i><span class="truncate">{{ $ticket->technicianNames() }}</span></div>
                                     @endif

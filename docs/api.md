@@ -237,7 +237,7 @@ Filter bisa digabung, mis. `/tickets?kind=GANGGUAN&open=1&customer_id=202501058`
 | `installation` | Hanya untuk PSB: `package`, `sales`, `odp`, `odp_latitude`, `odp_longitude`, `odp_distance` (meter). `null` untuk gangguan |
 | `incident` | Nomor gamas bila tiket masuk gangguan massal |
 | `visit_reason` | Alasan Helpdesk mengirim teknisi ke lokasi (diisi saat Perlu Teknisi / Antrian Teknisi). `null` bila tiket belum pernah butuh kunjungan. Nilai terakhir tetap tersimpan setelah tiket selesai |
-| `pending` | Hanya saat status `PENDING`: `notes` (alasan / yang ditunggu) dan `since`. Selain itu `null` |
+| `pending` | Hanya saat status `PENDING` atau `PSB_TANYA`: `notes` (alasan / yang ditunggu / yang belum jelas) dan `since`. Selain itu `null` |
 | `helpdesk` | Helpdesk yang menangani |
 | `technicians` | Nama teknisi yang ditugaskan |
 
@@ -393,14 +393,14 @@ Semua status tiket: `value`, `label`, `kind` (`GANGGUAN`/`PSB`), `is_final`.
 | Status gangguan | Nama | Status PSB | Nama |
 |---|---|---|---|
 | `PROSES_CS` | Proses CS | `PSB_CEK_LOKASI` | Cek Lokasi |
-| `ANTRIAN_HELPDESK` | Antrian Helpdesk | `PSB_ANTRIAN_SURVEY` | Antrian Survey |
-| `HELPDESK_CEK` | Helpdesk Cek | `PSB_SURVEY` | Survey (Teknisi) |
-| `CEK_ULANG` | Cek Ulang | `PSB_ANTRIAN_PASANG` | Antrian Pasang |
-| `PENDING` | Pending | `PSB_PEMASANGAN` | Pemasangan (Teknisi) |
-| `ANTRIAN_TEKNISI` | Antrian Teknisi | `PSB_KONFIRMASI` | Konfirmasi Aktif |
-| `PERBAIKAN` | Perbaikan (Teknisi) | `PSB_SELESAI` | Selesai / Aktif (final) |
-| `GAMAS` | Gangguan Massal | `PSB_BATAL` | Batal (final) |
-| `MENUNGGU_KONFIRMASI` | Menunggu Konfirmasi | | |
+| `ANTRIAN_HELPDESK` | Antrian Helpdesk | `PSB_TANYA` | Tanya-tanya (ditutup otomatis ke `PSB_BATAL` setelah 7 hari) |
+| `HELPDESK_CEK` | Helpdesk Cek | `PSB_ANTRIAN_SURVEY` | Antrian Survey |
+| `CEK_ULANG` | Cek Ulang | `PSB_SURVEY` | Survey (Teknisi) |
+| `PENDING` | Pending | `PSB_ANTRIAN_PASANG` | Antrian Pasang |
+| `ANTRIAN_TEKNISI` | Antrian Teknisi | `PSB_PEMASANGAN` | Pemasangan (Teknisi) |
+| `PERBAIKAN` | Perbaikan (Teknisi) | `PSB_KONFIRMASI` | Konfirmasi Aktif |
+| `GAMAS` | Gangguan Massal | `PSB_SELESAI` | Selesai / Aktif (final) |
+| `MENUNGGU_KONFIRMASI` | Menunggu Konfirmasi | `PSB_BATAL` | Batal (final) |
 | `TUTUP` | Tutup / Selesai (final) | | |
 
 ### `GET /reference/ticket-categories`

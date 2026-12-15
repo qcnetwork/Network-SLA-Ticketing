@@ -364,8 +364,9 @@ class TelegramService
     /**
      * @param  Collection<int, Ticket>  $tickets
      */
-    public function autoClosedMessage(Collection $tickets): string
+    public function autoClosedMessage(Collection $tickets, ?string $reason = null): string
     {
+        $reason ??= 'tidak ada respon pelanggan '.(Ticket::CONFIRMATION_TIMEOUT_HOURS / 24).' hari';
         $e = self::escape(...);
         $lines = $tickets->take(self::LIST_LIMIT)
             ->map(fn (Ticket $ticket) => "• <code>{$e($ticket->ticket_number)}</code> {$e($ticket->customer_name)}")
@@ -374,7 +375,7 @@ class TelegramService
 
         return "🔒 <b>[TIKET DITUTUP OTOMATIS]</b>\n"
             ."━━━━━━━━━━━━━━━━━━━━\n"
-            .'<b>'.$tickets->count().' tiket</b> ditutup karena tidak ada respon pelanggan '.(Ticket::CONFIRMATION_TIMEOUT_HOURS / 24)." hari:\n\n"
+            .'<b>'.$tickets->count().' tiket</b> ditutup karena '.$e($reason).":\n\n"
             ."{$lines}{$more}\n"
             ."━━━━━━━━━━━━━━━━━━━━\n"
             .'⏰ <i>'.now()->format('d/m/Y H:i').'</i>';

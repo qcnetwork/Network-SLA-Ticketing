@@ -35,6 +35,8 @@ enum TicketAction: string
     case PSB_DIBUAT = 'PSB_DIBUAT';
     case PSB_LANGSUNG_PASANG = 'PSB_LANGSUNG_PASANG';
     case PSB_PERLU_SURVEY = 'PSB_PERLU_SURVEY';
+    case PSB_TANYA = 'PSB_TANYA';
+    case PSB_TUTUP_OTOMATIS = 'PSB_TUTUP_OTOMATIS';
     case PSB_TUGAS_SURVEY = 'PSB_TUGAS_SURVEY';
     case PSB_SURVEY_LAYAK = 'PSB_SURVEY_LAYAK';
     case PSB_SURVEY_TIDAK_LAYAK = 'PSB_SURVEY_TIDAK_LAYAK';
@@ -61,7 +63,7 @@ enum TicketAction: string
      */
     public function isPerformable(): bool
     {
-        return ! in_array($this, [self::TIKET_DIBUAT, self::UBAH_DATA_PELANGGAN, self::UBAH_PENANGANAN, self::GABUNG_GAMAS, self::LEPAS_GAMAS, self::GAMAS_SELESAI, self::TUTUP_OTOMATIS, self::MATERIAL_DISETUJUI, self::MATERIAL_DITOLAK, self::MATERIAL_DIAJUKAN_ULANG, self::PSB_DIBUAT, self::PSB_UBAH_DATA], true);
+        return ! in_array($this, [self::TIKET_DIBUAT, self::UBAH_DATA_PELANGGAN, self::UBAH_PENANGANAN, self::GABUNG_GAMAS, self::LEPAS_GAMAS, self::GAMAS_SELESAI, self::TUTUP_OTOMATIS, self::MATERIAL_DISETUJUI, self::MATERIAL_DITOLAK, self::MATERIAL_DIAJUKAN_ULANG, self::PSB_DIBUAT, self::PSB_UBAH_DATA, self::PSB_TUTUP_OTOMATIS], true);
     }
 
     /**
@@ -90,14 +92,14 @@ enum TicketAction: string
             self::UBAH_PENANGANAN => [Role::HELPDESK, Role::SPV],
             self::GABUNG_GAMAS, self::LEPAS_GAMAS => [Role::CS, Role::HELPDESK, Role::SPV],
             self::GAMAS_SELESAI => [Role::HELPDESK, Role::TEKNISI, Role::SPV],
-            self::TUTUP_OTOMATIS => [],
+            self::TUTUP_OTOMATIS, self::PSB_TUTUP_OTOMATIS => [],
             // The warehouse signs off the material a repair resume reports before it leaves the technician's stock.
             self::MATERIAL_DISETUJUI, self::MATERIAL_DITOLAK => [Role::GUDANG, Role::SPV],
             // After a rejection the crew sends corrected material, even once the ticket has moved on.
             self::MATERIAL_DIAJUKAN_ULANG => [Role::TEKNISI, Role::HELPDESK, Role::SPV],
             // CS takes the order; Helpdesk checks coverage and plans the visits; the crew reports from site.
             self::PSB_DIBUAT, self::PSB_BATAL, self::PSB_UBAH_DATA => [Role::CS, Role::HELPDESK, Role::SPV],
-            self::PSB_LANGSUNG_PASANG, self::PSB_PERLU_SURVEY, self::PSB_TUGAS_SURVEY, self::PSB_TUGAS_PASANG, self::PSB_KEMBALI_ANTRIAN => [Role::HELPDESK, Role::SPV],
+            self::PSB_LANGSUNG_PASANG, self::PSB_PERLU_SURVEY, self::PSB_TANYA, self::PSB_TUGAS_SURVEY, self::PSB_TUGAS_PASANG, self::PSB_KEMBALI_ANTRIAN => [Role::HELPDESK, Role::SPV],
             self::PSB_SURVEY_LAYAK, self::PSB_SURVEY_TIDAK_LAYAK, self::PSB_MULAI_PASANG, self::PSB_PASANG_SELESAI => [Role::TEKNISI, Role::HELPDESK, Role::SPV],
             self::PSB_AKTIF, self::PSB_BELUM_AKTIF => [Role::CS, Role::SPV],
         };
@@ -135,6 +137,8 @@ enum TicketAction: string
             self::PSB_DIBUAT => 'PSB Dibuat',
             self::PSB_LANGSUNG_PASANG => 'Lokasi OK, Langsung Pasang',
             self::PSB_PERLU_SURVEY => 'Perlu Survey',
+            self::PSB_TANYA => 'Masih Tanya-tanya',
+            self::PSB_TUTUP_OTOMATIS => 'Ditutup Otomatis (Tanya-tanya)',
             self::PSB_TUGAS_SURVEY => 'Teknisi Survey Ditugaskan',
             self::PSB_SURVEY_LAYAK => 'Survey: Bisa Dipasang',
             self::PSB_SURVEY_TIDAK_LAYAK => 'Survey: Tidak Bisa Dipasang',

@@ -9,7 +9,9 @@
         $isFieldTechnician = $user->role === App\Enums\Role::TEKNISI;
         $open = ! $status->isFinal();
 
-        $canDecide = $can(A::PSB_LANGSUNG_PASANG) && $status === S::PSB_CEK_LOKASI;
+        $deciding = in_array($status, [S::PSB_CEK_LOKASI, S::PSB_TANYA], true);
+        $canDecide = $can(A::PSB_LANGSUNG_PASANG) && $deciding;
+        $canInquire = $can(A::PSB_TANYA) && $deciding;
         $canAssignSurvey = $can(A::PSB_TUGAS_SURVEY) && $status === S::PSB_ANTRIAN_SURVEY;
         $canSurveyResult = $can(A::PSB_SURVEY_LAYAK) && $status === S::PSB_SURVEY;
         $canAssignInstall = $can(A::PSB_TUGAS_PASANG) && $status === S::PSB_ANTRIAN_PASANG;
@@ -41,10 +43,11 @@
 
         // The survey step only shows when the order went through one (or could still).
         $surveyed = $ticket->histories->contains('action', A::PSB_PERLU_SURVEY);
-        if (! $surveyed && $status !== S::PSB_CEK_LOKASI) {
+        if (! $surveyed && ! $deciding) {
             $flow = array_values(array_filter($flow, fn (S $step) => $step !== S::PSB_SURVEY));
         }
         $stepIndex = array_search(match ($status) {
+            S::PSB_TANYA => S::PSB_CEK_LOKASI,
             S::PSB_ANTRIAN_SURVEY => S::PSB_SURVEY,
             S::PSB_ANTRIAN_PASANG => S::PSB_PEMASANGAN,
             default => $status,
@@ -102,6 +105,13 @@
                     </li>
                 @endforeach
             </ol>
+            @if ($status === S::PSB_TANYA)
+                <div class="mt-3 rounded-lg bg-sky-50 p-3 text-xs text-sky-800">
+                    <p class="flex items-center gap-1 font-semibold"><i data-lucide="message-circle" class="h-3.5 w-3.5"></i>Calon pelanggan masih tanya-tanya sejak {{ $ticket->pending_at?->format('d/m/Y H:i') }}.</p>
+                    @if ($ticket->pending_notes)<p class="mt-1 whitespace-pre-line wrap-break-word">{{ $ticket->pending_notes }}</p>@endif
+                    <p class="mt-1 text-sky-700">Tutup otomatis {{ $ticket->pending_at?->copy()->addDays(App\Models\Ticket::INQUIRY_TIMEOUT_DAYS)->format('d/m/Y H:i') }} jika belum lanjut ke survey atau pasang.</p>
+                </div>
+            @endif
             @if (in_array($status, [S::PSB_ANTRIAN_SURVEY, S::PSB_ANTRIAN_PASANG], true))
                 <p class="mt-3 flex items-center gap-1 text-xs font-medium text-yellow-700"><i data-lucide="hourglass" class="h-3.5 w-3.5"></i>Menunggu jadwal teknisi {{ $status === S::PSB_ANTRIAN_SURVEY ? 'survey' : 'pasang' }}.</p>
             @endif
@@ -316,17 +326,22 @@
             </div>
 
             @if ($canDecide)
-                <div class="{{ $stepCard }}" x-data="{ mode: @js(old('_panel') === 'survey' ? 'survey' : 'pasang') }">
+                <div class="{{ $stepCard }}" x-data="{ mode: @js(in_array(old('_panel'), ['survey', 'tanya'], true) ? old('_panel') : 'pasang') }">
                     <h3 class="mb-1 font-semibold">Hasil Cek Lokasi</h3>
-                    <p class="mb-3 text-sm text-slate-500">Cek coverage dari titik lokasi. Lokasi tercover dan jalurnya jelas? Langsung masuk antrian pasang. Ragu? Survey dulu.</p>
+                    <p class="mb-3 text-sm text-slate-500">Cek coverage dari titik lokasi. Lokasi tercover dan jalurnya jelas? Langsung masuk antrian pasang. Ragu? Survey dulu. Calon pelanggan baru tanya-tanya? Tandai Tanya-tanya.</p>
                     <span class="label">Pilih hasil cek lokasi</span>
-                    <div class="mb-4 grid grid-cols-2 gap-2">
+                    <div @class(['mb-4 grid gap-2', 'grid-cols-3' => $canInquire, 'grid-cols-2' => ! $canInquire])>
                         <button type="button" @click="mode = 'pasang'" :class="mode === 'pasang' ? 'border-emerald-500 bg-emerald-50 text-emerald-700' : 'border-slate-200 text-slate-600'" class="rounded-lg border-2 px-2 py-2 text-xs font-semibold">
                             Bisa Langsung Pasang
                         </button>
                         <button type="button" @click="mode = 'survey'" :class="mode === 'survey' ? 'border-blue-500 bg-blue-50 text-blue-700' : 'border-slate-200 text-slate-600'" class="rounded-lg border-2 px-2 py-2 text-xs font-semibold">
                             Perlu Survey Dulu
                         </button>
+                        @if ($canInquire)
+                            <button type="button" @click="mode = 'tanya'" :class="mode === 'tanya' ? 'border-sky-500 bg-sky-50 text-sky-700' : 'border-slate-200 text-slate-600'" class="rounded-lg border-2 px-2 py-2 text-xs font-semibold">
+                                {{ $status === S::PSB_TANYA ? 'Ubah Catatan Tanya' : 'Masih Tanya-tanya' }}
+                            </button>
+                        @endif
                     </div>
                     <form method="POST" action="{{ $actionUrl(A::PSB_LANGSUNG_PASANG) }}" x-show="mode === 'pasang'" class="space-y-3">
                         @csrf
@@ -346,6 +361,19 @@
                         </div>
                         <button class="btn-primary w-full"><i data-lucide="compass" class="h-4 w-4"></i>Masuk Antrian Survey</button>
                     </form>
+                    @if ($canInquire)
+                        <form method="POST" action="{{ $actionUrl(A::PSB_TANYA) }}" x-show="mode === 'tanya'" x-cloak class="space-y-3">
+                            @csrf
+                            <input type="hidden" name="_panel" value="tanya">
+                            <div>
+                                <label class="label" for="inquiry_notes">Apa yang belum jelas?</label>
+                                <textarea id="inquiry_notes" name="notes" rows="3" class="input" required maxlength="2000" placeholder="Contoh: Baru tanya harga paket, belum pasti mau pasang">{{ old('_panel') === 'tanya' ? old('notes') : ($status === S::PSB_TANYA ? $ticket->pending_notes : '') }}</textarea>
+                                @if (old('_panel') === 'tanya')<x-field-error name="notes" />@endif
+                            </div>
+                            <p class="text-xs text-slate-500">Jika {{ App\Models\Ticket::INQUIRY_TIMEOUT_DAYS }} hari belum lanjut ke survey atau pasang, PSB ditutup otomatis.</p>
+                            <button class="btn-secondary w-full text-sky-700"><i data-lucide="message-circle" class="h-4 w-4"></i>{{ $status === S::PSB_TANYA ? 'Simpan Catatan' : 'Masuk Tanya-tanya' }}</button>
+                        </form>
+                    @endif
                 </div>
             @endif
 
