@@ -125,8 +125,8 @@ class TicketController extends Controller
             'incident' => $ticket->incident?->incident_number,
             // Why Helpdesk sent a technician on site; null until the ticket was escalated to a visit.
             'visit_reason' => $ticket->visit_reason,
-            // Why the ticket is on hold and since when; only while it is Pending (or a PSB still in Tanya-tanya).
-            'pending' => in_array($ticket->status, [TicketStatus::PENDING, TicketStatus::PSB_TANYA], true)
+            // Why the ticket is on hold and since when; only while it is Pending (or a PSB whose data is still incomplete).
+            'pending' => in_array($ticket->status, [TicketStatus::PENDING, TicketStatus::PSB_LENGKAPI_DATA], true)
                 ? ['notes' => $ticket->pending_notes, 'since' => $ticket->pending_at?->toIso8601String()] : null,
             'helpdesk' => $ticket->helpdesk?->name,
             'technicians' => $ticket->technicians->pluck('name')->values(),

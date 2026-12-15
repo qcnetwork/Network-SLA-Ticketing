@@ -35,7 +35,7 @@ enum TicketAction: string
     case PSB_DIBUAT = 'PSB_DIBUAT';
     case PSB_LANGSUNG_PASANG = 'PSB_LANGSUNG_PASANG';
     case PSB_PERLU_SURVEY = 'PSB_PERLU_SURVEY';
-    case PSB_TANYA = 'PSB_TANYA';
+    case PSB_LENGKAPI_DATA = 'PSB_LENGKAPI_DATA';
     case PSB_TUTUP_OTOMATIS = 'PSB_TUTUP_OTOMATIS';
     case PSB_TUGAS_SURVEY = 'PSB_TUGAS_SURVEY';
     case PSB_SURVEY_LAYAK = 'PSB_SURVEY_LAYAK';
@@ -99,7 +99,7 @@ enum TicketAction: string
             self::MATERIAL_DIAJUKAN_ULANG => [Role::TEKNISI, Role::HELPDESK, Role::SPV],
             // CS takes the order; Helpdesk checks coverage and plans the visits; the crew reports from site.
             self::PSB_DIBUAT, self::PSB_BATAL, self::PSB_UBAH_DATA => [Role::CS, Role::HELPDESK, Role::SPV],
-            self::PSB_LANGSUNG_PASANG, self::PSB_PERLU_SURVEY, self::PSB_TANYA, self::PSB_TUGAS_SURVEY, self::PSB_TUGAS_PASANG, self::PSB_KEMBALI_ANTRIAN => [Role::HELPDESK, Role::SPV],
+            self::PSB_LANGSUNG_PASANG, self::PSB_PERLU_SURVEY, self::PSB_LENGKAPI_DATA, self::PSB_TUGAS_SURVEY, self::PSB_TUGAS_PASANG, self::PSB_KEMBALI_ANTRIAN => [Role::HELPDESK, Role::SPV],
             self::PSB_SURVEY_LAYAK, self::PSB_SURVEY_TIDAK_LAYAK, self::PSB_MULAI_PASANG, self::PSB_PASANG_SELESAI => [Role::TEKNISI, Role::HELPDESK, Role::SPV],
             self::PSB_AKTIF, self::PSB_BELUM_AKTIF => [Role::CS, Role::SPV],
         };
@@ -137,8 +137,8 @@ enum TicketAction: string
             self::PSB_DIBUAT => 'PSB Dibuat',
             self::PSB_LANGSUNG_PASANG => 'Lokasi OK, Langsung Pasang',
             self::PSB_PERLU_SURVEY => 'Perlu Survey',
-            self::PSB_TANYA => 'Masih Tanya-tanya',
-            self::PSB_TUTUP_OTOMATIS => 'Ditutup Otomatis (Tanya-tanya)',
+            self::PSB_LENGKAPI_DATA => 'Lengkapi Data Calon Customer',
+            self::PSB_TUTUP_OTOMATIS => 'Ditutup Otomatis (Data Tidak Lengkap)',
             self::PSB_TUGAS_SURVEY => 'Teknisi Survey Ditugaskan',
             self::PSB_SURVEY_LAYAK => 'Survey: Bisa Dipasang',
             self::PSB_SURVEY_TIDAK_LAYAK => 'Survey: Tidak Bisa Dipasang',

@@ -31,9 +31,9 @@ class Ticket extends Model
     public const CONFIRMATION_TIMEOUT_HOURS = 48;
 
     /**
-     * A PSB order still in Tanya-tanya this many days after it got there is closed by itself.
+     * A PSB order still in Lengkapi Data this many days after it got there is closed by itself.
      */
-    public const INQUIRY_TIMEOUT_DAYS = 7;
+    public const INCOMPLETE_DATA_TIMEOUT_DAYS = 7;
 
     /**
      * Closed tickets drop off the dashboard this long after closing. They stay in the database,

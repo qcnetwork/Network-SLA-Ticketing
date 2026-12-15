@@ -580,7 +580,7 @@ class TicketWorkflowService
 
         switch ($action) {
             case TicketAction::PSB_LANGSUNG_PASANG:
-                $this->requireStatus($ticket, [TicketStatus::PSB_CEK_LOKASI, TicketStatus::PSB_TANYA], 'Keputusan cek lokasi hanya untuk PSB yang masih di tahap Cek Lokasi atau Tanya-tanya');
+                $this->requireStatus($ticket, [TicketStatus::PSB_CEK_LOKASI, TicketStatus::PSB_LENGKAPI_DATA], 'Keputusan cek lokasi hanya untuk PSB yang masih di tahap Cek Lokasi atau Lengkapi Data');
                 $this->claimForHelpdesk($ticket, $actor);
                 $this->fillOdp($ticket, $data, $actor);
                 $ticket->status = TicketStatus::PSB_ANTRIAN_PASANG;
@@ -589,7 +589,7 @@ class TicketWorkflowService
                     .$this->odpSummary($ticket).($notes ? " {$notes}" : '');
 
             case TicketAction::PSB_PERLU_SURVEY:
-                $this->requireStatus($ticket, [TicketStatus::PSB_CEK_LOKASI, TicketStatus::PSB_TANYA], 'Keputusan cek lokasi hanya untuk PSB yang masih di tahap Cek Lokasi atau Tanya-tanya');
+                $this->requireStatus($ticket, [TicketStatus::PSB_CEK_LOKASI, TicketStatus::PSB_LENGKAPI_DATA], 'Keputusan cek lokasi hanya untuk PSB yang masih di tahap Cek Lokasi atau Lengkapi Data');
                 $requireNotes('Tuliskan apa yang perlu dicek teknisi saat survey');
                 $this->claimForHelpdesk($ticket, $actor);
                 $this->fillOdp($ticket, $data, $actor);
@@ -597,19 +597,19 @@ class TicketWorkflowService
 
                 return "Cek lokasi oleh {$actor->name}: perlu survey dulu. {$notes}";
 
-            case TicketAction::PSB_TANYA:
+            case TicketAction::PSB_LENGKAPI_DATA:
                 // Again while already here only updates what is still unclear; the week runs from the first time.
-                $this->requireStatus($ticket, [TicketStatus::PSB_CEK_LOKASI, TicketStatus::PSB_TANYA], 'Tanya-tanya hanya untuk PSB yang masih di tahap Cek Lokasi');
-                $requireNotes('Tuliskan apa yang masih belum jelas dari calon pelanggan');
+                $this->requireStatus($ticket, [TicketStatus::PSB_CEK_LOKASI, TicketStatus::PSB_LENGKAPI_DATA], 'Lengkapi Data hanya untuk PSB yang masih di tahap Cek Lokasi');
+                $requireNotes('Tuliskan data calon customer yang masih kurang');
                 $this->claimForHelpdesk($ticket, $actor);
-                $already = $ticket->status === TicketStatus::PSB_TANYA;
-                $ticket->status = TicketStatus::PSB_TANYA;
+                $already = $ticket->status === TicketStatus::PSB_LENGKAPI_DATA;
+                $ticket->status = TicketStatus::PSB_LENGKAPI_DATA;
                 $ticket->pending_notes = $notes;
                 $ticket->pending_at = $already ? $ticket->pending_at : $now;
 
                 return $already
-                    ? "Helpdesk ({$actor->name}) memperbarui catatan tanya-tanya: {$notes}"
-                    : "Cek lokasi oleh {$actor->name}: calon pelanggan masih tanya-tanya, belum ada kejelasan. {$notes}";
+                    ? "Helpdesk ({$actor->name}) memperbarui catatan data yang kurang: {$notes}"
+                    : "Cek lokasi oleh {$actor->name}: data calon customer belum lengkap. {$notes}";
 
             case TicketAction::PSB_TUGAS_SURVEY:
             case TicketAction::PSB_TUGAS_PASANG:
@@ -985,30 +985,30 @@ class TicketWorkflowService
     }
 
     /**
-     * Close every PSB order that stayed in Tanya-tanya for a week without moving on to survey or install.
+     * Close every PSB order that stayed in Lengkapi Data for a week without moving on to survey or install.
      * It is closed as cancelled: nothing was installed, so the prospect must not join the customer directory.
      *
      * @return Collection<int, Ticket>
      */
-    public function autoCloseInquiries(): Collection
+    public function autoCloseIncompleteOrders(): Collection
     {
-        $deadline = now()->subDays(Ticket::INQUIRY_TIMEOUT_DAYS);
-        $ids = Ticket::query()->where('status', TicketStatus::PSB_TANYA)->where('pending_at', '<=', $deadline)->pluck('id');
+        $deadline = now()->subDays(Ticket::INCOMPLETE_DATA_TIMEOUT_DAYS);
+        $ids = Ticket::query()->where('status', TicketStatus::PSB_LENGKAPI_DATA)->where('pending_at', '<=', $deadline)->pluck('id');
 
         return $ids->map(fn (int $id) => DB::transaction(function () use ($id, $deadline) {
             $ticket = Ticket::query()->lockForUpdate()->find($id);
             // Skip orders Helpdesk moved on while this run was going.
-            if (! $ticket || $ticket->status !== TicketStatus::PSB_TANYA || $ticket->pending_at > $deadline) {
+            if (! $ticket || $ticket->status !== TicketStatus::PSB_LENGKAPI_DATA || $ticket->pending_at > $deadline) {
                 return null;
             }
 
-            $notes = 'Ditutup otomatis: calon pelanggan hanya tanya-tanya, tidak ada kejelasan ke survey atau pemasangan dalam '
-                .Ticket::INQUIRY_TIMEOUT_DAYS.' hari.'.($ticket->pending_notes ? " Catatan terakhir: {$ticket->pending_notes}" : '');
+            $notes = 'Ditutup otomatis: data calon customer tidak dilengkapi dan tidak lanjut ke survey atau pemasangan dalam '
+                .Ticket::INCOMPLETE_DATA_TIMEOUT_DAYS.' hari.'.($ticket->pending_notes ? " Catatan terakhir: {$ticket->pending_notes}" : '');
             $ticket->update(['status' => TicketStatus::PSB_BATAL, 'confirmation_notes' => $notes, 'closed_at' => now()]);
             $ticket->histories()->create([
                 'actor_name' => 'Sistem',
                 'action' => TicketAction::PSB_TUTUP_OTOMATIS,
-                'from_status' => TicketStatus::PSB_TANYA,
+                'from_status' => TicketStatus::PSB_LENGKAPI_DATA,
                 'to_status' => TicketStatus::PSB_BATAL,
                 'notes' => $notes,
             ]);

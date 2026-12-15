@@ -312,26 +312,26 @@ class InstallationWorkflowTest extends TestCase
         $this->actingAs($this->technician)->put("/psb/{$ticket->ticket_number}/data", ['sales' => 'X'])->assertForbidden();
     }
 
-    public function test_an_unclear_order_waits_in_tanya_tanya_and_moves_on_from_there(): void
+    public function test_an_order_with_incomplete_data_waits_in_lengkapi_data_and_moves_on_from_there(): void
     {
         $this->travelTo('2026-12-01 10:00');
         $ticket = $this->order();
 
-        $this->act($this->cs, $ticket, 'PSB_TANYA', ['notes' => 'x'])->assertForbidden();
-        $this->act($this->helpdesk, $ticket, 'PSB_TANYA')->assertSessionHasErrors('notes');
-        $this->act($this->helpdesk, $ticket, 'PSB_TANYA', ['notes' => 'Baru tanya harga paket'])->assertSessionHasNoErrors();
+        $this->act($this->cs, $ticket, 'PSB_LENGKAPI_DATA', ['notes' => 'x'])->assertForbidden();
+        $this->act($this->helpdesk, $ticket, 'PSB_LENGKAPI_DATA')->assertSessionHasErrors('notes');
+        $this->act($this->helpdesk, $ticket, 'PSB_LENGKAPI_DATA', ['notes' => 'Foto KTP belum dikirim'])->assertSessionHasNoErrors();
         $ticket->refresh();
-        $this->assertSame(TicketStatus::PSB_TANYA, $ticket->status);
-        $this->assertSame('Baru tanya harga paket', $ticket->pending_notes);
+        $this->assertSame(TicketStatus::PSB_LENGKAPI_DATA, $ticket->status);
+        $this->assertSame('Foto KTP belum dikirim', $ticket->pending_notes);
         $this->assertSame('2026-12-01 10:00', $ticket->pending_at->format('Y-m-d H:i'));
-        $this->assertNotified($this->cs, 'Baru tanya harga paket');
+        $this->assertNotified($this->cs, 'Foto KTP belum dikirim');
         $this->actingAs($this->helpdesk)->get("/tickets/{$ticket->ticket_number}")->assertOk()
-            ->assertSee('masih tanya-tanya')->assertSee('08/12/2026 10:00');
-        $this->get('/psb')->assertOk()->assertSee('Tanya-tanya')->assertSee('Baru tanya harga paket');
+            ->assertSee('Data calon customer belum lengkap')->assertSee('08/12/2026 10:00');
+        $this->get('/psb')->assertOk()->assertSee('Lengkapi Data Calon Customer')->assertSee('Foto KTP belum dikirim');
 
         // A new note keeps the week running from the first time.
         $this->travelTo('2026-12-03 10:00');
-        $this->act($this->helpdesk, $ticket, 'PSB_TANYA', ['notes' => 'Masih diskusi dengan keluarga'])->assertSessionHasNoErrors();
+        $this->act($this->helpdesk, $ticket, 'PSB_LENGKAPI_DATA', ['notes' => 'Masih diskusi dengan keluarga'])->assertSessionHasNoErrors();
         $ticket->refresh();
         $this->assertSame('Masih diskusi dengan keluarga', $ticket->pending_notes);
         $this->assertSame('2026-12-01 10:00', $ticket->pending_at->format('Y-m-d H:i'));
@@ -339,33 +339,33 @@ class InstallationWorkflowTest extends TestCase
         // Once it is clear, the order goes on to survey as usual.
         $this->act($this->helpdesk, $ticket, 'PSB_PERLU_SURVEY', ['notes' => 'Cek jalur tiang'])->assertSessionHasNoErrors();
         $this->assertSame(TicketStatus::PSB_ANTRIAN_SURVEY, $ticket->fresh()->status);
-        $this->act($this->helpdesk, $ticket, 'PSB_TANYA', ['notes' => 'x'])->assertSessionHasErrors('action');
+        $this->act($this->helpdesk, $ticket, 'PSB_LENGKAPI_DATA', ['notes' => 'x'])->assertSessionHasErrors('action');
     }
 
-    public function test_tanya_tanya_closes_itself_after_a_week(): void
+    public function test_lengkapi_data_closes_itself_after_a_week(): void
     {
         $this->travelTo('2026-12-01 10:00');
         $expired = $this->order(['customer_name' => 'Calon Lama']);
-        $this->act($this->helpdesk, $expired, 'PSB_TANYA', ['notes' => 'Baru tanya harga'])->assertSessionHasNoErrors();
+        $this->act($this->helpdesk, $expired, 'PSB_LENGKAPI_DATA', ['notes' => 'Paket belum dipilih'])->assertSessionHasNoErrors();
         $this->travelTo('2026-12-01 12:00');
         $recent = $this->order();
-        $this->act($this->helpdesk, $recent, 'PSB_TANYA', ['notes' => 'Belum pasti'])->assertSessionHasNoErrors();
+        $this->act($this->helpdesk, $recent, 'PSB_LENGKAPI_DATA', ['notes' => 'Belum pasti'])->assertSessionHasNoErrors();
         $moved = $this->order();
-        $this->act($this->helpdesk, $moved, 'PSB_TANYA', ['notes' => 'Belum pasti'])->assertSessionHasNoErrors();
+        $this->act($this->helpdesk, $moved, 'PSB_LENGKAPI_DATA', ['notes' => 'Belum pasti'])->assertSessionHasNoErrors();
         $this->act($this->helpdesk, $moved, 'PSB_LANGSUNG_PASANG')->assertSessionHasNoErrors();
 
         $this->travelTo('2026-12-08 11:00');
-        $this->artisan('tickets:auto-close')->expectsOutput('1 PSB tanya-tanya ditutup otomatis.')->assertSuccessful();
+        $this->artisan('tickets:auto-close')->expectsOutput('1 PSB data belum lengkap ditutup otomatis.')->assertSuccessful();
 
         $expired->refresh();
         $this->assertSame(TicketStatus::PSB_BATAL, $expired->status);
         $this->assertSame('2026-12-08 11:00', $expired->closed_at->format('Y-m-d H:i'));
-        $this->assertStringContainsString('tanya-tanya', $expired->confirmation_notes);
+        $this->assertStringContainsString('data calon customer tidak dilengkapi', $expired->confirmation_notes);
         $this->assertSame('PSB_TUTUP_OTOMATIS', $expired->histories->last()->action->value);
         $this->assertNull($expired->customer_id);
         $this->assertSame(0, Customer::query()->count());
         $this->assertStringContainsString('Calon Lama', TelegramLog::query()->latest('id')->value('message'));
-        $this->assertSame(TicketStatus::PSB_TANYA, $recent->fresh()->status);
+        $this->assertSame(TicketStatus::PSB_LENGKAPI_DATA, $recent->fresh()->status);
         $this->assertSame(TicketStatus::PSB_ANTRIAN_PASANG, $moved->fresh()->status);
 
         $this->actingAs($this->userWithRole(Role::SPV))

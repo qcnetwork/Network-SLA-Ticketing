@@ -38,7 +38,7 @@ class TicketNotifier
             // New installation (PSB).
             TicketStatus::PSB_CEK_LOKASI => $this->toRole(Role::HELPDESK, $notice("Order pasang baru{$who}, mohon cek lokasi.", 'map-pin'), $actor),
             // CS follows the prospect up before the order closes by itself.
-            TicketStatus::PSB_TANYA => $this->toRoles([Role::HELPDESK, Role::CS], $notice("PSB masih tanya-tanya{$who}: {$ticket->pending_notes} Tutup otomatis jika ".Ticket::INQUIRY_TIMEOUT_DAYS.' hari belum ada kejelasan.', 'message-circle'), $actor),
+            TicketStatus::PSB_LENGKAPI_DATA => $this->toRoles([Role::HELPDESK, Role::CS], $notice("Data calon customer perlu dilengkapi{$who}: {$ticket->pending_notes} Tutup otomatis jika ".Ticket::INCOMPLETE_DATA_TIMEOUT_DAYS.' hari belum lengkap.', 'clipboard-list'), $actor),
             TicketStatus::PSB_ANTRIAN_SURVEY => $this->toRole(Role::CS, $notice('Lokasi perlu disurvey dulu. Kabari calon pelanggan.', 'compass'), $actor),
             TicketStatus::PSB_SURVEY, TicketStatus::PSB_PEMASANGAN => $this->fieldVisit($ticket, $actor, $notice),
             TicketStatus::PSB_ANTRIAN_PASANG => $this->toRoles([Role::HELPDESK, Role::CS], $notice('Lokasi bisa dipasang, menunggu jadwal teknisi pasang.', 'hourglass'), $actor),

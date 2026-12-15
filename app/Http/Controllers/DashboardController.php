@@ -25,10 +25,10 @@ class DashboardController extends Controller
      * The nodes each role acts on, listed under "Perlu Ditangani". Supervisors see both desks'.
      */
     private const ATTENTION = [
-        'CS' => ['PROSES_CS', 'MENUNGGU_KONFIRMASI', 'PSB_TANYA', 'PSB_KONFIRMASI'],
+        'CS' => ['PROSES_CS', 'MENUNGGU_KONFIRMASI', 'PSB_LENGKAPI_DATA', 'PSB_KONFIRMASI'],
         'HELPDESK' => ['ANTRIAN_HELPDESK', 'CEK_ULANG', 'PENDING', 'ANTRIAN_TEKNISI', 'PSB_CEK_LOKASI', 'PSB_ANTRIAN_SURVEY', 'PSB_ANTRIAN_PASANG'],
         'TEKNISI' => ['PERBAIKAN', 'PSB_SURVEY', 'PSB_PEMASANGAN'],
-        'SPV' => ['PROSES_CS', 'ANTRIAN_HELPDESK', 'CEK_ULANG', 'PENDING', 'ANTRIAN_TEKNISI', 'MENUNGGU_KONFIRMASI', 'PSB_CEK_LOKASI', 'PSB_TANYA', 'PSB_ANTRIAN_SURVEY', 'PSB_ANTRIAN_PASANG', 'PSB_KONFIRMASI'],
+        'SPV' => ['PROSES_CS', 'ANTRIAN_HELPDESK', 'CEK_ULANG', 'PENDING', 'ANTRIAN_TEKNISI', 'MENUNGGU_KONFIRMASI', 'PSB_CEK_LOKASI', 'PSB_LENGKAPI_DATA', 'PSB_ANTRIAN_SURVEY', 'PSB_ANTRIAN_PASANG', 'PSB_KONFIRMASI'],
     ];
 
     public function __invoke(Request $request): View

@@ -23,9 +23,10 @@ enum TicketStatus: string
     // New installation (PSB). Helpdesk checks the location, a survey runs when coverage is unsure,
     // a crew installs, and CS confirms with the customer that the line is live.
     case PSB_CEK_LOKASI = 'PSB_CEK_LOKASI';
-    // The prospect is only asking for now, nothing is decided yet. Helpdesk notes what is unclear; the order
-    // moves on to survey or install once it is, and closes by itself after a week without that.
-    case PSB_TANYA = 'PSB_TANYA';
+    // The prospect sent a shareloc and the location was checked, but their data is not complete and the
+    // install is not decided yet. Helpdesk notes what is missing; the order moves on to survey or install
+    // once it is complete, and closes by itself after a week without that.
+    case PSB_LENGKAPI_DATA = 'PSB_LENGKAPI_DATA';
     case PSB_ANTRIAN_SURVEY = 'PSB_ANTRIAN_SURVEY';
     case PSB_SURVEY = 'PSB_SURVEY';
     case PSB_ANTRIAN_PASANG = 'PSB_ANTRIAN_PASANG';
@@ -89,7 +90,7 @@ enum TicketStatus: string
             self::PENDING => 'Pending',
             self::TUTUP => 'Tutup / Selesai',
             self::PSB_CEK_LOKASI => 'Cek Lokasi',
-            self::PSB_TANYA => 'Tanya-tanya',
+            self::PSB_LENGKAPI_DATA => 'Lengkapi Data Calon Customer',
             self::PSB_ANTRIAN_SURVEY => 'Antrian Survey',
             self::PSB_SURVEY => 'Survey (Teknisi)',
             self::PSB_ANTRIAN_PASANG => 'Antrian Pasang',
@@ -114,7 +115,7 @@ enum TicketStatus: string
             self::PENDING => '⏸️ PENDING (KOORDINASI / FOLLOW-UP)',
             self::TUTUP => '✅ TIKET SELESAI & DITUTUP',
             self::PSB_CEK_LOKASI => '📍 PSB · CEK LOKASI',
-            self::PSB_TANYA => '💬 PSB · TANYA-TANYA (BELUM PASTI)',
+            self::PSB_LENGKAPI_DATA => '📝 PSB · LENGKAPI DATA CALON CUSTOMER',
             self::PSB_ANTRIAN_SURVEY => '⏳ PSB · ANTRIAN SURVEY',
             self::PSB_SURVEY => '🧭 PSB · SURVEY (TEKNISI)',
             self::PSB_ANTRIAN_PASANG => '⏳ PSB · ANTRIAN PASANG',
@@ -139,7 +140,7 @@ enum TicketStatus: string
             self::PENDING => 'pause-circle',
             self::TUTUP => 'check-circle-2',
             self::PSB_CEK_LOKASI => 'map-pin',
-            self::PSB_TANYA => 'message-circle',
+            self::PSB_LENGKAPI_DATA => 'clipboard-list',
             self::PSB_ANTRIAN_SURVEY => 'hourglass',
             self::PSB_SURVEY => 'compass',
             self::PSB_ANTRIAN_PASANG => 'hourglass',
@@ -164,7 +165,7 @@ enum TicketStatus: string
             self::PENDING => 'bg-indigo-100 text-indigo-800 border-indigo-300',
             self::TUTUP => 'bg-emerald-100 text-emerald-800 border-emerald-300',
             self::PSB_CEK_LOKASI => 'bg-cyan-100 text-cyan-800 border-cyan-300',
-            self::PSB_TANYA => 'bg-sky-100 text-sky-800 border-sky-300',
+            self::PSB_LENGKAPI_DATA => 'bg-sky-100 text-sky-800 border-sky-300',
             self::PSB_ANTRIAN_SURVEY => 'bg-amber-100 text-amber-800 border-amber-300',
             self::PSB_SURVEY => 'bg-blue-100 text-blue-800 border-blue-300',
             self::PSB_ANTRIAN_PASANG => 'bg-yellow-100 text-yellow-800 border-yellow-300',
@@ -189,7 +190,7 @@ enum TicketStatus: string
             self::PENDING => 'border-t-indigo-500',
             self::TUTUP => 'border-t-emerald-500',
             self::PSB_CEK_LOKASI => 'border-t-cyan-500',
-            self::PSB_TANYA => 'border-t-sky-400',
+            self::PSB_LENGKAPI_DATA => 'border-t-sky-400',
             self::PSB_ANTRIAN_SURVEY => 'border-t-amber-400',
             self::PSB_SURVEY => 'border-t-blue-500',
             self::PSB_ANTRIAN_PASANG => 'border-t-yellow-500',

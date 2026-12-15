@@ -10,7 +10,7 @@ use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
 #[Signature('tickets:auto-close')]
-#[Description('Tutup otomatis tiket yang tidak ada respon pelanggan 2 hari setelah diselesaikan, dan PSB yang 7 hari masih tanya-tanya')]
+#[Description('Tutup otomatis tiket yang tidak ada respon pelanggan 2 hari setelah diselesaikan, dan PSB yang 7 hari datanya belum lengkap')]
 class AutoCloseUnconfirmedTickets extends Command
 {
     public function handle(TicketWorkflowService $workflow, TelegramService $telegram): int
@@ -21,16 +21,16 @@ class AutoCloseUnconfirmedTickets extends Command
             $telegram->send($telegram->autoClosedMessage($closed), ['action' => 'TUTUP_OTOMATIS']);
         }
 
-        $inquiries = $workflow->autoCloseInquiries();
-        if ($inquiries->isNotEmpty()) {
+        $incomplete = $workflow->autoCloseIncompleteOrders();
+        if ($incomplete->isNotEmpty()) {
             $telegram->send(
-                $telegram->autoClosedMessage($inquiries, 'calon pelanggan hanya tanya-tanya, '.Ticket::INQUIRY_TIMEOUT_DAYS.' hari tanpa kejelasan'),
+                $telegram->autoClosedMessage($incomplete, 'data calon customer tidak dilengkapi dalam '.Ticket::INCOMPLETE_DATA_TIMEOUT_DAYS.' hari'),
                 ['action' => 'PSB_TUTUP_OTOMATIS'],
             );
         }
 
         $this->info("{$closed->count()} tiket ditutup otomatis.");
-        $this->info("{$inquiries->count()} PSB tanya-tanya ditutup otomatis.");
+        $this->info("{$incomplete->count()} PSB data belum lengkap ditutup otomatis.");
 
         return self::SUCCESS;
     }
