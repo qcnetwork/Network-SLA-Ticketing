@@ -16,10 +16,7 @@
     </div>
 
     @if ($search === '' && $categoryFilter === '')
-        {{-- One full-width band per category, stacked, each listing what it holds (largest stock first) so the
-             contents show at a glance; the header opens the category page, browsed jenis → merk → model. --}}
         @php
-            $preview = 12;
             $bands = $categories->filter(fn ($category) => isset($byCategory[$category->id]))
                 ->map(fn ($category) => [
                     'key' => $category->id, 'name' => $category->name, 'icon' => $category->icon, 'serial' => $category->requires_serial,
@@ -32,53 +29,90 @@
                 ]);
             }
         @endphp
-        <div class="space-y-4 p-5">
+        @php
+            // Cable bought by the roll opens its Kabel Roll card (main warehouse only): both the roll and its meters.
+            $cableCards = $stockWarehouse->isMain() && auth()->user()?->canAccess(App\Enums\Menu::WAREHOUSE_MANAGE)
+                ? App\Models\Item::query()->cableRolls()->get(['id', 'send_as_item_id'])
+                    ->flatMap(fn ($roll) => [$roll->id => $roll->id, $roll->send_as_item_id => $roll->id])
+                : collect();
+            $shown = 6;
+        @endphp
+        {{-- Compact category boxes side by side; inside each, its jenis (or its models when it has no jenis), each
+             with its quantity and opening the category page narrowed to it. --}}
+        <div class="@container">
+        <div class="grid gap-3 p-4 @lg:grid-cols-2 @3xl:grid-cols-3 @5xl:grid-cols-4">
             @forelse ($bands as $band)
                 @php
                     $held = $categoryItems[$band['key']] ?? collect();
+                    $byVariant = $held->contains(fn ($stock) => $stock->item->variant !== null);
+                    $rows = $byVariant
+                        ? $held->groupBy(fn ($stock) => $stock->item->variant ?? '-')
+                            ->map(function ($group, $variant) use ($band, $showLow, $stockWarehouse) {
+                                $units = $group->pluck('item.unit')->unique();
+
+                                return [
+                                    'name' => $variant === '-' ? 'Belum ditentukan' : $variant,
+                                    'sub' => $group->count().' model'.($group->pluck('item.brand')->filter()->unique()->count() ? ' · '.$group->pluck('item.brand')->filter()->unique()->take(3)->implode(', ') : ''),
+                                    'quantity' => (int) $group->sum('quantity'),
+                                    'unit' => $units->count() === 1 ? $units->first() : '',
+                                    'low' => $showLow && $group->contains(fn ($stock) => $stock->item->isLow((int) $stock->quantity)),
+                                    'url' => $band['loose'] ? $band['url'] : route('warehouses.category', [$stockWarehouse, $band['key'], 'jenis' => $variant]),
+                                ];
+                            })->sortByDesc('quantity')->values()
+                        : $held->map(fn ($stock) => [
+                            'name' => $stock->item->name,
+                            'sub' => collect([$stock->item->code, $stock->item->brand])->filter()->implode(' · '),
+                            'quantity' => (int) $stock->quantity,
+                            'unit' => $stock->item->unit,
+                            'low' => $showLow && $stock->item->isLow((int) $stock->quantity),
+                            'url' => isset($cableCards[$stock->item_id]) ? route('cable-rolls.index').'#kabel-'.$cableCards[$stock->item_id]
+                                : ($band['loose'] ? $band['url'] : route('warehouses.category', [$stockWarehouse, $band['key'], 'semua' => 1])),
+                        ])->values();
                 @endphp
-                <div class="overflow-hidden rounded-xl border {{ $band['loose'] ? 'border-dashed border-amber-300' : 'border-slate-200' }}">
-                    <a href="{{ $band['url'] }}" class="group flex items-center gap-3 px-4 py-3 transition {{ $band['loose'] ? 'bg-amber-50/60 hover:bg-amber-50' : 'bg-slate-50 hover:bg-indigo-50/60' }}">
-                        <span class="grid h-10 w-10 shrink-0 place-items-center rounded-lg {{ $band['loose'] ? 'bg-amber-100 text-amber-600' : 'bg-indigo-100 text-indigo-600' }}"><i data-lucide="{{ $band['icon'] }}" class="h-5 w-5"></i></span>
+                @php
+                    // Never hide a single row behind a button.
+                    $limit = $rows->count() > $shown + 1 ? $shown : $rows->count();
+                @endphp
+                <div x-data="{ more: false }" class="flex flex-col overflow-hidden rounded-xl border {{ $band['loose'] ? 'border-dashed border-amber-300' : 'border-slate-200' }}">
+                    <a href="{{ $band['url'] }}" class="group flex items-center gap-2.5 px-3 py-2.5 transition {{ $band['loose'] ? 'bg-amber-50/60 hover:bg-amber-50' : 'bg-slate-50 hover:bg-indigo-50/60' }}">
+                        <span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg {{ $band['loose'] ? 'bg-amber-100 text-amber-600' : 'bg-indigo-100 text-indigo-600' }}"><i data-lucide="{{ $band['icon'] }}" class="h-4 w-4"></i></span>
                         <span class="min-w-0 flex-1">
-                            <span class="block truncate font-semibold {{ $band['loose'] ? 'text-amber-700' : 'text-slate-800' }}">{{ $band['name'] }}</span>
-                            <span class="text-xs text-slate-500">{{ $band['row']->kinds }} {{ $band['loose'] ? 'barang' : 'model' }}{{ $band['serial'] ? ' · per SN' : '' }}</span>
+                            <span class="block truncate text-sm font-semibold {{ $band['loose'] ? 'text-amber-700' : 'text-slate-800' }}">{{ $band['name'] }}</span>
+                            <span class="block truncate text-[11px] text-slate-500">{{ $band['row']->kinds }} {{ $band['loose'] ? 'barang' : 'model' }}{{ $byVariant ? ' · '.$rows->count().' jenis' : '' }}{{ $band['serial'] ? ' · per SN' : '' }}</span>
                         </span>
-                        <span class="text-right">
-                            <span class="block text-lg leading-tight font-bold text-slate-900">{{ number_format((int) $band['row']->total, 0, ',', '.') }}</span>
-                            <span class="text-[11px] text-slate-400">total stok</span>
-                        </span>
+                        <span class="text-right text-base leading-tight font-bold text-slate-900">{{ number_format((int) $band['row']->total, 0, ',', '.') }}</span>
                         <i data-lucide="chevron-right" class="h-4 w-4 shrink-0 text-slate-300 transition group-hover:text-indigo-500"></i>
                     </a>
-                    <ul class="grid gap-x-4 border-t border-slate-100 px-2 py-2 sm:grid-cols-2 xl:grid-cols-3">
-                        @foreach ($held->take($preview) as $stock)
-                            @php
-                                $low = $showLow && $stock->item->isLow((int) $stock->quantity);
-                            @endphp
-                            <li class="flex items-center gap-3 rounded-lg px-2 py-2 text-sm hover:bg-slate-50">
-                                <span class="min-w-0 flex-1">
-                                    <span class="block truncate font-medium text-slate-800" title="{{ $stock->item->name }}">{{ $stock->item->name }}</span>
-                                    <span class="block truncate text-xs text-slate-500"><span class="font-mono">{{ $stock->item->code }}</span>{{ ($stock->item->variant || $stock->item->brand) ? ' · '.collect([$stock->item->variant, $stock->item->brand])->filter()->implode(' · ') : '' }}</span>
-                                </span>
-                                <span class="shrink-0 text-right {{ $low ? 'text-rose-600' : 'text-slate-900' }}">
-                                    <span class="font-semibold">{{ number_format((int) $stock->quantity, 0, ',', '.') }}</span>
-                                    <span class="text-xs text-slate-500">{{ $stock->item->unit }}</span>
-                                    @if ($low)
-                                        <span class="block text-[11px] font-medium">stok menipis</span>
-                                    @endif
-                                </span>
+                    <ul class="flex-1 divide-y divide-slate-100 border-t border-slate-100 text-sm">
+                        @foreach ($rows as $index => $row)
+                            <li @if ($index >= $limit) x-show="more" x-cloak @endif>
+                                <a href="{{ $row['url'] }}" class="flex items-center gap-2 px-3 py-1.5 transition hover:bg-indigo-50/60">
+                                    <span class="min-w-0 flex-1">
+                                        <span class="block truncate font-medium text-slate-800" title="{{ $row['name'] }}">{{ $row['name'] }}</span>
+                                        @if ($row['sub'] !== '')
+                                            <span class="block truncate text-[11px] text-slate-500">{{ $row['sub'] }}</span>
+                                        @endif
+                                    </span>
+                                    <span class="shrink-0 text-right {{ $row['low'] ? 'text-rose-600' : 'text-slate-900' }}">
+                                        <span class="font-semibold">{{ number_format($row['quantity'], 0, ',', '.') }}</span>
+                                        <span class="text-[11px] text-slate-500">{{ $row['unit'] }}</span>
+                                        @if ($row['low'])
+                                            <span class="block text-[10px] leading-none font-medium">menipis</span>
+                                        @endif
+                                    </span>
+                                </a>
                             </li>
                         @endforeach
                     </ul>
-                    @if ($held->count() > $preview)
-                        <a href="{{ $band['url'] }}" class="flex items-center justify-center gap-1 border-t border-slate-100 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-50/60">
-                            Lihat semua {{ $held->count() }} barang<i data-lucide="arrow-right" class="h-3.5 w-3.5"></i>
-                        </a>
+                    @if ($rows->count() > $limit)
+                        <button type="button" @click="more = ! more" class="border-t border-slate-100 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50/60"
+                            x-text="more ? 'Sembunyikan' : @js('+ '.($rows->count() - $limit).' lainnya')"></button>
                     @endif
                 </div>
             @empty
-                <p class="py-8 text-center text-slate-400">Belum ada stok</p>
+                <p class="col-span-full py-8 text-center text-slate-400">Belum ada stok</p>
             @endforelse
+        </div>
         </div>
     @else
     {{-- Category chips: only categories that hold something here, plus the one being filtered. --}}
