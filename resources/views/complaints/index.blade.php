@@ -43,7 +43,7 @@
     @php
         $openTotal = $total - ($counts[App\Enums\TicketStatus::TUTUP->value] ?? 0);
     @endphp
-    <div @class(['mb-6 grid gap-3', 'lg:grid-cols-[14rem_1fr]' => ! $isTechnician, 'grid-cols-2' => $isTechnician])>
+    <div @class(['mb-6 grid gap-3', 'lg:grid-cols-[14rem_1fr]' => ! $isTechnician, 'grid-cols-2 sm:max-w-xl' => $isTechnician])>
         <a href="{{ $query(['status' => null]) }}"
            @class(['card flex flex-col justify-between gap-3 border-l-4 border-l-slate-700 p-5 transition hover:shadow-md', 'ring-2 ring-indigo-400' => empty($filters['status'])])>
             <div class="flex items-center gap-2 text-sm font-semibold text-slate-600"><i data-lucide="ticket" class="h-4 w-4"></i>Total Tiket</div>
@@ -53,7 +53,7 @@
             @endunless
         </a>
         {{-- Every node keeps its count here, even when its kanban column is hidden. --}}
-        <div @class(['grid gap-3', 'grid-cols-2 sm:grid-cols-5' => ! $isTechnician])>
+        <div @class(['grid gap-3', 'grid-cols-2 sm:grid-cols-5 2xl:grid-cols-10' => ! $isTechnician])>
             @foreach ($summaryStatuses as $status)
                 <a href="{{ $query(['status' => $status->value]) }}" title="{{ $status->label() }}"
                    @class(['card flex flex-col justify-between border-t-4 px-3 py-2.5 transition hover:shadow-md', $status->accentClasses(), 'ring-2 ring-indigo-400' => ($filters['status'] ?? null) === $status->value])>
