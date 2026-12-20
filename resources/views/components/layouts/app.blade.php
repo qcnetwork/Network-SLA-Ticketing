@@ -50,7 +50,7 @@
 </head>
 <body class="min-h-screen bg-slate-100 font-sans text-slate-800 antialiased">
     <header class="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur" x-data="{ open: false }">
-        <div class="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
+        <div class="mx-auto flex h-16 max-w-[1920px] items-center justify-between gap-4 px-4 sm:px-8 lg:px-12 xl:px-16">
             <a href="{{ route('dashboard') }}" class="flex items-center gap-2 font-bold text-indigo-700">
                 <img src="/icons/logo-mark.png" alt="" class="h-9 w-9 rounded-lg">
                 <span class="text-lg">QCNet Ticketing</span>
@@ -170,7 +170,7 @@
         </div>
     </header>
 
-    <main class="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+    <main class="mx-auto max-w-[1920px] px-4 py-6 sm:px-8 lg:px-12 xl:px-16">
         <x-flash />
         {{ $slot }}
     </main>
