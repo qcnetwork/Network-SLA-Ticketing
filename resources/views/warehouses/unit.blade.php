@@ -43,6 +43,8 @@
                                     Di sini sejak {{ $idleSince->format('d/m/Y') }} · idle {{ $idleDays }} hari
                                 </span>
                             @endif
+                        @elseif ($parked)
+                            <span class="badge border-rose-300 bg-rose-50 text-rose-700">Rusak · dianggurkan di gudang</span>
                         @else
                             <span class="badge border-amber-300 bg-amber-50 text-amber-700">Terpakai · {{ App\Models\SerialUnit::DESTINATIONS[$destination] }}</span>
                             <span class="mt-1 block font-medium text-slate-800">
@@ -77,6 +79,34 @@
                     </div>
                 @endif
             </dl>
+
+            @if ($parked)
+                <a href="{{ route('removed-devices.index', ['status' => App\Enums\RemovedDeviceStatus::RUSAK->value, 'q' => $unit->serial_number]) }}"
+                    class="block rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800 hover:bg-rose-100">
+                    <span class="font-semibold">Rusak (dianggurkan)</span> sejak {{ $parked->checked_at?->format('d/m/Y') }}{{ $parked->check_notes ? ': '.$parked->check_notes : '' }}
+                    <span class="mt-1 block text-xs font-semibold text-rose-700">Perbaiki atau buang di Alat Cabutan →</span>
+                </a>
+            @endif
+
+            @if ($destination === null && $canMarkBroken)
+                {{-- A unit dead before it was used: out of stock so it is not sent out, onto the parked-broken list. --}}
+                <div x-data="{ open: @js($errors->has('reason') || $errors->has('serial_unit')) }" class="border-t border-slate-100 pt-4">
+                    <button type="button" x-show="! open" @click="open = true" class="btn-secondary w-full text-sm text-rose-700"><i data-lucide="x-circle" class="h-4 w-4"></i>Tandai rusak</button>
+                    <form x-show="open" x-cloak method="POST" action="{{ route('removed-devices.mark-broken', $unit) }}" class="space-y-2"
+                        data-confirm="{{ 'Keluarkan SN '.$unit->serial_number.' dari stok '.$unit->warehouse->name.' sebagai rusak?' }}">
+                        @csrf
+                        <label class="label" for="broken_reason">Kerusakan</label>
+                        <input id="broken_reason" name="reason" class="input text-sm" required maxlength="200" placeholder="Mis. mati total sejak baru, port PON tidak nyala">
+                        <x-field-error name="reason" />
+                        <x-field-error name="serial_unit" />
+                        <p class="text-xs text-slate-500">Unit keluar dari stok {{ $unit->warehouse->name }} dan masuk daftar Rusak (dianggurkan). Bisa dimasukkan lagi ke stok setelah diperbaiki.</p>
+                        <div class="flex gap-2">
+                            <button class="btn-danger flex-1 text-sm">Keluarkan dari Stok</button>
+                            <button type="button" @click="open = false" class="btn-secondary text-sm">Batal</button>
+                        </div>
+                    </form>
+                </div>
+            @endif
         </section>
 
         <section class="card p-5 lg:col-span-2">

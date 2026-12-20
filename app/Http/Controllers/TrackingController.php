@@ -2,9 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\RemovedDeviceStatus;
+use App\Enums\Role;
 use App\Exports\TrackingExport;
 use App\Models\Item;
 use App\Models\ItemCategory;
+use App\Models\RemovedDevice;
 use App\Models\SerialUnit;
 use App\Models\StockMovement;
 use App\Models\User;
@@ -107,7 +110,10 @@ class TrackingController extends Controller
         $journey = $unit->journey(StockMovement::query()->where('serial_unit_id', $unit->id)
             ->with(['fromWarehouse.user', 'toWarehouse.user', 'usage', 'ticket', 'sale'])->orderBy('created_at')->orderBy('id')->get());
 
-        return view('warehouses.unit', ['unit' => $unit, 'journey' => $journey, 'sheet' => $sheet, 'moves' => $moves, 'idleSince' => $idle?->idleSince(), 'idleDays' => $idle?->idleDays()]);
+        return view('warehouses.unit', ['unit' => $unit, 'journey' => $journey, 'sheet' => $sheet, 'moves' => $moves, 'idleSince' => $idle?->idleSince(), 'idleDays' => $idle?->idleDays(),
+            // Parked broken at the warehouse, waiting for a repair or to be thrown away.
+            'parked' => $unit->warehouse_id ? null : RemovedDevice::query()->where('serial_unit_id', $unit->id)->where('status', RemovedDeviceStatus::RUSAK)->latest('id')->first(),
+            'canMarkBroken' => request()->user()->hasRole(Role::GUDANG, Role::SPV)]);
     }
 
     /**

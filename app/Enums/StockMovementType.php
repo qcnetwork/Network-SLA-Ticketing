@@ -11,6 +11,8 @@ enum StockMovementType: string
     case JUAL = 'JUAL';
     case KOREKSI = 'KOREKSI';
     case PENYESUAIAN = 'PENYESUAIAN';
+    // A broken SN unit taken out of stock, parked until it is repaired (back in by RETUR) or thrown away.
+    case RUSAK = 'RUSAK';
 
     public function label(): string
     {
@@ -22,6 +24,7 @@ enum StockMovementType: string
             self::JUAL => 'Dijual',
             self::KOREKSI => 'Batal Pemakaian',
             self::PENYESUAIAN => 'Adjust Stok',
+            self::RUSAK => 'Rusak / Dianggurkan',
         };
     }
 
@@ -35,6 +38,7 @@ enum StockMovementType: string
             self::JUAL => 'shopping-cart',
             self::KOREKSI => 'rotate-ccw',
             self::PENYESUAIAN => 'sliders-horizontal',
+            self::RUSAK => 'x-circle',
         };
     }
 
@@ -48,6 +52,7 @@ enum StockMovementType: string
             self::JUAL => 'border-sky-300 bg-sky-50 text-sky-700',
             self::KOREKSI => 'border-slate-300 bg-slate-50 text-slate-700',
             self::PENYESUAIAN => 'border-violet-300 bg-violet-50 text-violet-700',
+            self::RUSAK => 'border-orange-300 bg-orange-50 text-orange-700',
         };
     }
 }

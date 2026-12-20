@@ -7,6 +7,7 @@ use App\Enums\Role;
 use App\Exports\RemovedDeviceExport;
 use App\Models\Item;
 use App\Models\RemovedDevice;
+use App\Models\SerialUnit;
 use App\Models\TicketAttachment;
 use App\Models\User;
 use App\Services\RemovedDeviceService;
@@ -38,16 +39,21 @@ class RemovedDeviceController extends Controller
 
         return view('removed-devices.index', [
             'filters' => $filters,
-            'devices' => $this->filtered($filters, $user)->with(['ticket', 'technician', 'receiver', 'checker', 'item', 'photos'])
-                ->orderByRaw("case status when 'DIBAWA' then 0 when 'MENUNGGU_CEK' then 1 else 2 end")->orderBy('due_at')->latest('id')
+            'devices' => $this->filtered($filters, $user)->with(['ticket', 'technician', 'receiver', 'checker', 'reviser', 'item', 'photos', 'warehouse', 'serialUnit'])
+                ->orderByRaw("case status when 'DIBAWA' then 0 when 'MENUNGGU_CEK' then 1 when 'RUSAK' then 2 else 3 end")->orderBy('due_at')->latest('id')
                 ->paginate(25)->withQueryString(),
             'totals' => [
                 'carried' => (clone $own)->where('status', RemovedDeviceStatus::DIBAWA)->count(),
                 'overdue' => (clone $own)->overdue()->count(),
                 'waiting' => (clone $own)->where('status', RemovedDeviceStatus::MENUNGGU_CEK)->count(),
                 'fit' => (clone $own)->where('status', RemovedDeviceStatus::LAYAK)->whereBetween('created_at', [$filters['from'], $filters['to']])->count(),
-                'broken' => (clone $own)->where('status', RemovedDeviceStatus::RUSAK)->whereBetween('created_at', [$filters['from'], $filters['to']])->count(),
+                // Parked broken devices, whenever they came in: they wait for a repair or to be thrown away.
+                'broken' => (clone $own)->where('status', RemovedDeviceStatus::RUSAK)->sum('quantity'),
             ],
+            'brokenByItem' => $user->role === Role::TEKNISI ? collect() : RemovedDevice::query()->where('status', RemovedDeviceStatus::RUSAK)
+                ->with('item:id,code,name')->get(['item_id', 'name', 'quantity'])
+                ->groupBy(fn (RemovedDevice $device) => $device->item ? "{$device->item->code} · {$device->item->name}" : "{$device->name} (belum masuk Master Barang)")
+                ->map->sum('quantity')->sortDesc(),
             // Per technician: what they took off in the period and what they still owe the warehouse.
             'perTechnician' => $user->role === Role::TEKNISI ? collect() : $this->perTechnician($filters),
             'technicians' => $user->role === Role::TEKNISI ? collect() : User::query()->whereIn('id', RemovedDevice::query()->select('technician_id'))->orderBy('name')->get(['id', 'name']),
@@ -105,7 +111,52 @@ class RemovedDeviceController extends Controller
 
         return back()->with('success', $fit
             ? "{$device->name} layak pakai, masuk Gudang Utama sebagai {$device->item?->code} bekas"
-            : "{$device->name} dicatat rusak, tidak masuk stok");
+            : "{$device->name} dicatat rusak (dianggurkan), tidak masuk stok");
+    }
+
+    /**
+     * A broken SN unit found in stock: out of stock, onto the parked-broken list.
+     */
+    public function markBroken(Request $request, SerialUnit $serialUnit): RedirectResponse
+    {
+        $data = $request->validate(['reason' => ['required', 'string', 'max:200']], ['reason.required' => 'Tulis kerusakannya']);
+        $device = $this->devices->markBrokenFromStock($serialUnit, $request->user(), $data['reason']);
+
+        return redirect()->route('tracking.unit', $serialUnit)
+            ->with('success', "SN {$device->serial_number} keluar dari stok {$device->warehouse?->name}, masuk daftar Rusak (dianggurkan)");
+    }
+
+    public function revise(Request $request, RemovedDevice $removedDevice): RedirectResponse
+    {
+        $data = $request->validate([
+            'item' => ['nullable', 'string', 'max:200'],
+            'name' => ['nullable', 'string', 'max:150'],
+            'serial_number' => ['nullable', 'string', 'max:100'],
+            'mac' => ['nullable', 'string', 'max:30'],
+            'quantity' => ['nullable', 'integer', 'min:1', 'max:1000'],
+        ]);
+        $device = $this->devices->revise($removedDevice, $request->user(), [
+            'item' => $data['item'] ?? null, 'name' => $data['name'] ?? null,
+            'serial' => $data['serial_number'] ?? null, 'mac' => $data['mac'] ?? null, 'quantity' => $data['quantity'] ?? 1,
+        ]);
+
+        return back()->with('success', "Data alat cabutan direvisi: {$device->name}".($device->item ? " ({$device->item->code})" : ''));
+    }
+
+    public function repair(Request $request, RemovedDevice $removedDevice): RedirectResponse
+    {
+        $data = $request->validate(['notes' => ['nullable', 'string', 'max:255']]);
+        $device = $this->devices->repair($removedDevice, $request->user(), $data['notes'] ?? null);
+
+        return back()->with('success', "{$device->name} sudah diperbaiki, masuk Gudang Utama sebagai {$device->item?->code} bekas");
+    }
+
+    public function dispose(Request $request, RemovedDevice $removedDevice): RedirectResponse
+    {
+        $data = $request->validate(['reason' => ['required', 'string', 'max:200']], ['reason.required' => 'Tulis kenapa alat dibuang']);
+        $device = $this->devices->dispose($removedDevice, $request->user(), $data['reason']);
+
+        return back()->with('success', "{$device->name} dibuang / afkir");
     }
 
     /**
@@ -135,8 +186,8 @@ class RemovedDeviceController extends Controller
         return $this->visibleTo($user)
             ->when($filters['status'] === self::OVERDUE, fn ($q) => $q->overdue())
             ->when($status, fn ($q) => $q->where('status', $status))
-            ->when(! $status?->isOpen() && $filters['status'] !== self::OVERDUE, fn ($q) => $q->where(fn ($q) => $q
-                ->whereIn('status', [RemovedDeviceStatus::DIBAWA, RemovedDeviceStatus::MENUNGGU_CEK])
+            ->when(! $status?->isOpen() && $status !== RemovedDeviceStatus::RUSAK && $filters['status'] !== self::OVERDUE, fn ($q) => $q->where(fn ($q) => $q
+                ->whereIn('status', [RemovedDeviceStatus::DIBAWA, RemovedDeviceStatus::MENUNGGU_CEK, RemovedDeviceStatus::RUSAK])
                 ->orWhereBetween('created_at', [$filters['from'], $filters['to']])))
             ->when(ctype_digit($filters['technician']), fn ($q) => $q->where('technician_id', (int) $filters['technician']))
             ->when($filters['q'] !== '', fn ($q) => $q->where(fn ($q) => $q

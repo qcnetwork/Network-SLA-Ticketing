@@ -4,7 +4,8 @@ namespace App\Enums;
 
 /**
  * Where a removed device is: with the technician, at the warehouse waiting to be checked, or done with
- * (fit for use and back in stock, broken, or never handed in).
+ * (fit for use and back in stock, never handed in, or thrown away). A broken one is parked at the warehouse,
+ * out of stock, until it is repaired (then back in stock) or thrown away.
  */
 enum RemovedDeviceStatus: string
 {
@@ -13,6 +14,7 @@ enum RemovedDeviceStatus: string
     case LAYAK = 'LAYAK';
     case RUSAK = 'RUSAK';
     case HILANG = 'HILANG';
+    case DIBUANG = 'DIBUANG';
 
     public function label(): string
     {
@@ -20,8 +22,9 @@ enum RemovedDeviceStatus: string
             self::DIBAWA => 'Dibawa teknisi',
             self::MENUNGGU_CEK => 'Menunggu cek',
             self::LAYAK => 'Layak pakai',
-            self::RUSAK => 'Rusak',
+            self::RUSAK => 'Rusak (dianggurkan)',
             self::HILANG => 'Tidak kembali',
+            self::DIBUANG => 'Dibuang / afkir',
         };
     }
 
@@ -33,6 +36,7 @@ enum RemovedDeviceStatus: string
             self::LAYAK => 'border-emerald-300 bg-emerald-50 text-emerald-700',
             self::RUSAK => 'border-rose-300 bg-rose-50 text-rose-700',
             self::HILANG => 'border-slate-400 bg-slate-100 text-slate-700',
+            self::DIBUANG => 'border-slate-400 bg-slate-200 text-slate-600',
         };
     }
 

@@ -643,6 +643,25 @@ class InventoryService
     }
 
     /**
+     * A broken SN unit leaves the stock of the warehouse holding it (a RUSAK movement) and is filed with why,
+     * so it can no longer be sent out or used. It comes back in through takeBackFromField once repaired.
+     */
+    public function takeOutBroken(SerialUnit $unit, User $actor, string $reason): SerialUnit
+    {
+        return DB::transaction(function () use ($unit, $actor, $reason) {
+            $unit = SerialUnit::query()->with(['item', 'warehouse'])->lockForUpdate()->findOrFail($unit->id);
+            $warehouse = $unit->warehouse ?? throw ValidationException::withMessages(['serial_unit' => "SN {$unit->serial_number} tidak sedang di stok gudang mana pun"]);
+            $this->ensureNotRequested($unit, 'serial_unit');
+            $notes = mb_substr("Rusak, dianggurkan: {$reason}", 0, 255);
+            $this->move(StockMovementType::RUSAK, $unit->item, 1, $warehouse, null, $actor, $notes, serial: $unit, allowShort: true);
+            $unit->update(['warehouse_id' => null,
+                'condition' => mb_substr('RUSAK · DARI STOK '.today()->format('d/m/Y')." · {$reason}", 0, 255)]);
+
+            return $unit->setRelation('warehouse', $warehouse);
+        });
+    }
+
+    /**
      * Set a warehouse's stock of an item to the figure actually counted, e.g. a technician's stock gone minus
      * after more was entered than they held. The difference is a PENYESUAIAN movement, and the figure before,
      * after and the reason go to the adjustment log that only supervisors read. An SN item can only be set as

@@ -227,6 +227,7 @@ class SerialUnit extends Model
                 StockMovementType::RETUR => $warehouse($move->toWarehouse, $move->fromWarehouse ? 'Retur' : 'Kembali dari pelanggan', $date),
                 StockMovementType::KOREKSI => $warehouse($move->toWarehouse, 'Batal pemakaian', $date),
                 StockMovementType::PENYESUAIAN => null,
+                StockMovementType::RUSAK => [$nodes === [] ? $warehouse($move->fromWarehouse, 'Stok', null) : null, $push('lepas', 'Rusak (dianggurkan)', $move->notes, $date)],
                 StockMovementType::JUAL => $push('mitra', $move->sale?->buyer_name ?? 'Pembeli', 'Dijual', $date),
                 StockMovementType::PAKAI => [
                     $nodes === [] ? $warehouse($move->fromWarehouse, 'Stok', null) : null,

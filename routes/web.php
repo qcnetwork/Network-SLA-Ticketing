@@ -176,6 +176,10 @@ Route::middleware('auth')->group(function () {
         Route::post('/gudang/cabutan/{removedDevice}/terima', [RemovedDeviceController::class, 'receive'])->name('removed-devices.receive');
         Route::post('/gudang/cabutan/{removedDevice}/tidak-kembali', [RemovedDeviceController::class, 'missing'])->name('removed-devices.missing');
         Route::post('/gudang/cabutan/{removedDevice}/cek', [RemovedDeviceController::class, 'check'])->name('removed-devices.check');
+        Route::post('/gudang/cabutan/{removedDevice}/revisi', [RemovedDeviceController::class, 'revise'])->name('removed-devices.revise');
+        Route::post('/gudang/cabutan/{removedDevice}/diperbaiki', [RemovedDeviceController::class, 'repair'])->name('removed-devices.repair');
+        Route::post('/gudang/cabutan/{removedDevice}/buang', [RemovedDeviceController::class, 'dispose'])->name('removed-devices.dispose');
+        Route::post('/gudang/unit/{serialUnit}/rusak', [RemovedDeviceController::class, 'markBroken'])->name('removed-devices.mark-broken');
     });
 
     // Manual stock corrections: warehouse team and supervisors only; the log on that page is for supervisors.

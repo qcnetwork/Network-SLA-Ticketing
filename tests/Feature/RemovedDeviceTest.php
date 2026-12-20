@@ -250,4 +250,129 @@ class RemovedDeviceTest extends TestCase
         $this->actingAs($this->warehouse)->get('/gudang')->assertSee('1 alat cabutan');
         $this->get('/gudang/cabutan?status=terlambat')->assertOk()->assertSee('Terlambat');
     }
+
+    public function test_the_warehouse_corrects_what_the_technician_reported(): void
+    {
+        Item::query()->create(['code' => 'MDM001', 'name' => 'ONT ZTE F609', 'tracks_serial' => true]);
+        $device = $this->reportModem();
+
+        // While the technician still carries it.
+        $this->actingAs($this->warehouse)->post("/gudang/cabutan/{$device->id}/revisi", ['item' => 'MDM001 · ONT ZTE F609', 'serial_number' => 'zteg 9999', 'mac' => '', 'quantity' => 3])
+            ->assertSessionHasNoErrors();
+        $device->refresh();
+        $this->assertSame('ONT ZTE F609', $device->name);
+        $this->assertSame('ZTEG9999', $device->serial_number);
+        $this->assertNull($device->mac);
+        $this->assertSame(1, $device->quantity);
+        $this->assertSame($this->warehouse->id, $device->revised_by);
+
+        // Back to "Lainnya": the name is then needed.
+        $this->post("/gudang/cabutan/{$device->id}/revisi", ['item' => ''])->assertSessionHasErrors('name');
+        $this->post("/gudang/cabutan/{$device->id}/revisi", ['item' => '', 'name' => 'Router bekas', 'quantity' => 2])->assertSessionHasNoErrors();
+        $this->assertNull($device->fresh()->item_id);
+        $this->assertSame(2, $device->fresh()->quantity);
+
+        $this->actingAs($this->technician)->post("/gudang/cabutan/{$device->id}/revisi", ['name' => 'X'])->assertForbidden();
+        $this->get('/gudang/cabutan')->assertOk()->assertDontSee('Revisi data');
+    }
+
+    public function test_a_broken_device_is_parked_under_its_item_then_repaired_into_stock(): void
+    {
+        $modem = Item::query()->create(['code' => 'MDM001', 'name' => 'ONT ZTE F609', 'tracks_serial' => true]);
+        $device = $this->reportModem();
+        $this->actingAs($this->warehouse)->post("/gudang/cabutan/{$device->id}/terima")->assertSessionHasNoErrors();
+        $this->get('/gudang/cabutan')->assertSee('Rusak → dianggurkan');
+
+        $this->post("/gudang/cabutan/{$device->id}/cek", ['result' => 'rusak', 'item' => 'MDM001', 'serial_number' => 'ZTEG1234', 'check_notes' => 'Port PON mati'])
+            ->assertSessionHasNoErrors();
+        $device->refresh();
+        $this->assertSame(RemovedDeviceStatus::RUSAK, $device->status);
+        $this->assertSame($modem->id, $device->item_id);
+        $this->assertNull(SerialUnit::query()->where('serial_number', 'ZTEG1234')->value('warehouse_id'));
+        $this->get('/gudang/cabutan')->assertOk()->assertSee('Rusak Dianggurkan per Barang')->assertSee('MDM001 · ONT ZTE F609')
+            ->assertSee('Dianggurkan sebagai MDM001');
+        // Parked broken devices show whatever the period.
+        $this->get('/gudang/cabutan?status=RUSAK&dari=2020-01-01&sampai=2020-01-31')->assertSee('ZTEG1234');
+
+        $this->post("/gudang/cabutan/{$device->id}/diperbaiki", ['notes' => 'Ganti adaptor'])->assertSessionHasNoErrors();
+        $device->refresh();
+        $this->assertSame(RemovedDeviceStatus::LAYAK, $device->status);
+        $this->assertStringContainsString('Diperbaiki', $device->check_notes);
+        $unit = SerialUnit::query()->where('serial_number', 'ZTEG1234')->sole();
+        $this->assertSame(Warehouse::main()->id, $unit->warehouse_id);
+        $this->assertStringStartsWith('BEKAS · CABUTAN', $unit->condition);
+        $this->assertSame(1, (int) Stock::query()->where('warehouse_id', Warehouse::main()->id)->where('item_id', $modem->id)->value('quantity'));
+
+        // Once in stock it is no longer revised, repaired or thrown away here.
+        $this->post("/gudang/cabutan/{$device->id}/revisi", ['name' => 'X'])->assertSessionHasErrors('removed_device');
+        $this->post("/gudang/cabutan/{$device->id}/buang", ['reason' => 'X'])->assertSessionHasErrors('removed_device');
+    }
+
+    public function test_a_broken_device_outside_the_item_master_is_revised_before_it_goes_into_stock_or_is_thrown_away(): void
+    {
+        $adaptor = Item::query()->create(['code' => 'AKS002', 'name' => 'ADAPTOR 12V']);
+        Stock::query()->create(['warehouse_id' => Warehouse::main()->id, 'item_id' => $adaptor->id, 'quantity' => 0]);
+        $this->report($this->technician, ['removed_any' => 'ya', 'removed_devices' => [
+            ['name' => 'Adaptor', 'quantity' => 2, 'condition' => 'RUSAK'], ['name' => 'Router bekas', 'condition' => 'RUSAK'],
+        ]])->assertSessionHasNoErrors();
+        [$adaptors, $router] = RemovedDevice::query()->orderBy('id')->get()->all();
+        foreach ([$adaptors, $router] as $device) {
+            $this->actingAs($this->warehouse)->post("/gudang/cabutan/{$device->id}/terima");
+            $this->post("/gudang/cabutan/{$device->id}/cek", ['result' => 'rusak'])->assertSessionHasNoErrors();
+        }
+        $this->get('/gudang/cabutan')->assertSee('Adaptor (belum masuk Master Barang)')->assertSee('Perlu dikategorikan');
+
+        $this->post("/gudang/cabutan/{$adaptors->id}/diperbaiki")->assertSessionHasErrors('item');
+        $this->post("/gudang/cabutan/{$adaptors->id}/revisi", ['item' => 'AKS002', 'quantity' => 2])->assertSessionHasNoErrors();
+        $this->post("/gudang/cabutan/{$adaptors->id}/diperbaiki")->assertSessionHasNoErrors();
+        $this->assertSame(2, (int) Stock::query()->where('warehouse_id', Warehouse::main()->id)->where('item_id', $adaptor->id)->value('quantity'));
+
+        $this->post("/gudang/cabutan/{$router->id}/buang")->assertSessionHasErrors('reason');
+        $this->post("/gudang/cabutan/{$router->id}/buang", ['reason' => 'Mainboard mati'])->assertSessionHasNoErrors();
+        $router->refresh();
+        $this->assertSame(RemovedDeviceStatus::DIBUANG, $router->status);
+        $this->assertStringContainsString('Mainboard mati', $router->check_notes);
+        $this->post("/gudang/cabutan/{$router->id}/diperbaiki")->assertSessionHasErrors('removed_device');
+    }
+
+    public function test_a_broken_sn_unit_in_stock_is_parked_then_repaired_or_thrown_away(): void
+    {
+        $modem = Item::query()->create(['code' => 'MDM001', 'name' => 'ONT ZTE F609', 'tracks_serial' => true]);
+        $this->actingAs($this->warehouse)->post('/gudang/masuk-sn', ['item' => 'MDM001', 'serials' => [['sn' => 'ZTE-A'], ['sn' => 'ZTE-B']]])->assertSessionHasNoErrors();
+        $this->post('/gudang/kirim-sn', ['technician_id' => $this->technician->id, 'serials' => [['sn' => 'ZTE-B']]])->assertSessionHasNoErrors();
+        $main = Warehouse::main();
+        $crew = Warehouse::of($this->technician);
+        [$a, $b] = [SerialUnit::query()->where('serial_number', 'ZTE-A')->sole(), SerialUnit::query()->where('serial_number', 'ZTE-B')->sole()];
+
+        $this->get("/gudang/unit/{$a->id}")->assertOk()->assertSee('Tandai rusak');
+        $this->post("/gudang/unit/{$a->id}/rusak")->assertSessionHasErrors('reason');
+        $this->actingAs($this->technician)->post("/gudang/unit/{$a->id}/rusak", ['reason' => 'Mati'])->assertForbidden();
+
+        // In the main warehouse, and one held by a technician.
+        $this->actingAs($this->warehouse)->post("/gudang/unit/{$a->id}/rusak", ['reason' => 'Mati total sejak baru'])->assertSessionHasNoErrors();
+        $this->post("/gudang/unit/{$b->id}/rusak", ['reason' => 'Port PON tidak nyala'])->assertSessionHasNoErrors();
+        $this->assertNull($a->fresh()->warehouse_id);
+        $this->assertSame(0, (int) Stock::query()->where('warehouse_id', $main->id)->where('item_id', $modem->id)->value('quantity'));
+        $this->assertSame(0, (int) Stock::query()->where('warehouse_id', $crew->id)->where('item_id', $modem->id)->value('quantity'));
+        $this->assertSame(2, StockMovement::query()->where('type', StockMovementType::RUSAK)->count());
+        $this->post("/gudang/unit/{$a->id}/rusak", ['reason' => 'lagi'])->assertSessionHasErrors('serial_unit');
+
+        [$fromMain, $fromCrew] = RemovedDevice::query()->orderBy('id')->get()->all();
+        $this->assertSame(RemovedDevice::FROM_STOCK, $fromMain->source);
+        $this->assertSame(RemovedDeviceStatus::RUSAK, $fromMain->status);
+        $this->assertSame($crew->id, $fromCrew->warehouse_id);
+        $this->get('/gudang/cabutan')->assertOk()->assertSee('Rusak dari stok')->assertSee('MDM001 · ONT ZTE F609');
+        $this->get("/gudang/unit/{$a->id}")->assertOk()->assertSee('Rusak (dianggurkan)')->assertDontSee('Tandai rusak');
+        $this->post("/gudang/cabutan/{$fromMain->id}/revisi", ['name' => 'X'])->assertSessionHasErrors('removed_device');
+
+        // Repaired: back into the main warehouse with its SN; the other is thrown away.
+        $this->post("/gudang/cabutan/{$fromMain->id}/diperbaiki", ['notes' => 'Reflash firmware'])->assertSessionHasNoErrors();
+        $this->assertSame($main->id, $a->fresh()->warehouse_id);
+        $this->assertStringStartsWith('DIPERBAIKI', $a->fresh()->condition);
+        $this->assertSame(1, (int) Stock::query()->where('warehouse_id', $main->id)->where('item_id', $modem->id)->value('quantity'));
+        $this->post("/gudang/cabutan/{$fromCrew->id}/buang", ['reason' => 'Tidak bisa diperbaiki'])->assertSessionHasNoErrors();
+        $this->assertSame(RemovedDeviceStatus::DIBUANG, $fromCrew->fresh()->status);
+        $this->assertNull($b->fresh()->warehouse_id);
+        $this->get("/gudang/unit/{$b->id}")->assertOk();
+    }
 }
