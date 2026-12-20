@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Enums\IncidentStatus;
 use App\Enums\Role;
 use App\Enums\TicketStatus;
+use App\Models\Incident;
 use App\Models\Ticket;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -102,5 +104,59 @@ class TicketArchiveTest extends TestCase
 
         $this->actingAs($this->helpdesk)->delete("/tickets/{$other->ticket_number}/shares/{$share->id}")->assertNotFound();
         $this->assertModelExists($share);
+    }
+
+    public function test_finished_gamas_move_from_the_gamas_page_to_the_archive(): void
+    {
+        $open = Incident::factory()->create(['title' => 'LOS massal Cempaka']);
+        $finished = Incident::factory()->status(IncidentStatus::SELESAI)
+            ->create(['title' => 'Feeder putus Melati', 'area' => 'ODP MLT-01', 'resolved_at' => now()->subMonths(3)]);
+        $other = Incident::factory()->status(IncidentStatus::SELESAI)->create(['title' => 'Tiang roboh Anggrek', 'resolved_at' => now()->subDay()]);
+
+        $this->actingAs($this->helpdesk)->get('/gamas')->assertOk()
+            ->assertSee($open->incident_number)->assertDontSee($finished->incident_number)->assertSee('Gamas yang sudah selesai ada di Arsip');
+
+        $this->get('/arsip?type=gamas')->assertOk()->assertSee('Arsip Gamas')
+            ->assertSee($finished->incident_number)->assertSee($other->incident_number)->assertDontSee($open->incident_number);
+        $this->get('/arsip?type=gamas&q=melati')->assertSee($finished->incident_number)->assertDontSee($other->incident_number);
+        $this->get('/arsip?type=gamas&q=MLT-01')->assertSee($finished->incident_number);
+        $this->get('/arsip?type=gamas&from='.now()->subWeek()->toDateString())->assertSee($other->incident_number)->assertDontSee($finished->incident_number);
+        $this->get('/arsip')->assertOk()->assertSee('Arsip Tiket')->assertDontSee($finished->incident_number);
+    }
+
+    public function test_a_technician_has_no_gamas_archive(): void
+    {
+        $finished = Incident::factory()->status(IncidentStatus::SELESAI)->assignedTo($this->technician)->create(['resolved_at' => now()]);
+
+        $this->actingAs($this->technician)->get('/arsip?type=gamas')->assertOk()
+            ->assertSee('Arsip Tiket')->assertDontSee($finished->incident_number);
+        $this->get('/gamas')->assertOk()->assertDontSee('ada di Arsip');
+    }
+
+    public function test_the_archive_filters_by_category_gamas_and_technician(): void
+    {
+        $budi = $this->userWithRole(Role::TEKNISI);
+        $los = Ticket::factory()->status(TicketStatus::TUTUP)->create(['category' => 'LOS', 'closed_at' => now()]);
+        $los->technicians()->attach($budi);
+        $lambat = Ticket::factory()->status(TicketStatus::PENDING)->create(['category' => 'Internet Lambat']);
+        $inGamas = Ticket::factory()->status(TicketStatus::TUTUP)->create(['category' => 'LOS', 'closed_at' => now()]);
+        $inGamas->incidents()->attach(Incident::factory()->status(IncidentStatus::SELESAI)->create(['resolved_at' => now()]));
+
+        $this->actingAs($this->helpdesk)->get('/arsip?category=LOS')->assertOk()
+            ->assertSee($los->ticket_number)->assertSee($inGamas->ticket_number)->assertDontSee($lambat->ticket_number);
+        $this->get('/arsip?gamas=ya')->assertSee($inGamas->ticket_number)->assertDontSee($los->ticket_number)->assertDontSee($lambat->ticket_number);
+        $this->get('/arsip?gamas=tidak&category=LOS')->assertSee($los->ticket_number)->assertDontSee($inGamas->ticket_number);
+        $this->get("/arsip?technician={$budi->id}")->assertSee($los->ticket_number)->assertDontSee($inGamas->ticket_number);
+        $this->get('/arsip?status=NGAWUR')->assertSessionHasErrors('status');
+    }
+
+    public function test_the_gamas_archive_filters_by_technician(): void
+    {
+        $budi = $this->userWithRole(Role::TEKNISI);
+        $his = Incident::factory()->status(IncidentStatus::SELESAI)->assignedTo($budi)->create(['resolved_at' => now()]);
+        $other = Incident::factory()->status(IncidentStatus::SELESAI)->create(['resolved_at' => now()]);
+
+        $this->actingAs($this->helpdesk)->get("/arsip?type=gamas&technician={$budi->id}")->assertOk()
+            ->assertSee($his->incident_number)->assertDontSee($other->incident_number);
     }
 }

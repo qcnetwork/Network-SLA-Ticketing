@@ -36,7 +36,7 @@ enum Menu: string
     {
         return match ($this) {
             self::PSB => 'Tiket pemasangan baru: cek lokasi, survey, pasang, aktif',
-            self::ARCHIVE => 'Cari semua tiket, termasuk yang sudah tutup',
+            self::ARCHIVE => 'Cari semua tiket dan gamas, termasuk yang sudah selesai',
             self::CUSTOMERS => 'Direktori pelanggan',
             self::REPORTS => 'Laporan SLA, export Excel, dan peta area',
             self::TELEGRAM_LOGS => 'Riwayat pesan bot Telegram',

@@ -108,7 +108,7 @@ class DashboardController extends Controller
             $user->canAccess(Menu::WAREHOUSE) ? ['route' => 'warehouses.index', 'label' => $user->role === Role::TEKNISI ? 'Stok Saya' : 'Gudang', 'icon' => 'warehouse', 'description' => 'Stok barang, ACC material, dan penjualan ke mitra', 'figure' => null] : null,
             $user->canAccess(Menu::CUSTOMERS) ? ['route' => 'customers.index', 'label' => 'Pelanggan', 'icon' => 'user', 'description' => 'Direktori pelanggan', 'figure' => null] : null,
             $user->canAccess(Menu::REPORTS) ? ['route' => 'reports.index', 'label' => 'Laporan', 'icon' => 'bar-chart-3', 'description' => 'SLA bulanan, export Excel, peta area', 'figure' => null] : null,
-            $user->canAccess(Menu::ARCHIVE) ? ['route' => 'archive.index', 'label' => 'Arsip', 'icon' => 'archive', 'description' => 'Cari tiket lama yang sudah ditutup', 'figure' => null] : null,
+            $user->canAccess(Menu::ARCHIVE) ? ['route' => 'archive.index', 'label' => 'Arsip', 'icon' => 'archive', 'description' => 'Cari tiket dan gamas lama yang sudah selesai', 'figure' => null] : null,
         ]));
     }
 }

@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Enums\IncidentAction;
-use App\Enums\IncidentStatus;
 use App\Models\Incident;
 use App\Models\Ticket;
 use App\Models\TicketAttachment;
@@ -22,11 +21,9 @@ class IncidentController extends Controller
 
     public function index(Request $request): View
     {
-        $query = fn () => Incident::query()->visibleTo($request->user())->with('technicians')->withCount('tickets');
-
+        // Finished gamas are looked up in the Arsip.
         return view('incidents.index', [
-            'openIncidents' => $query()->open()->latest()->get(),
-            'closedIncidents' => $query()->where('status', IncidentStatus::SELESAI)->latest('resolved_at')->limit(20)->get(),
+            'openIncidents' => Incident::query()->visibleTo($request->user())->with('technicians')->withCount('tickets')->open()->latest()->get(),
         ]);
     }
 

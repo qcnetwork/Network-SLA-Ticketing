@@ -10,7 +10,7 @@
     </div>
 
     <h2 class="mb-3 font-semibold text-slate-800">Sedang Berlangsung</h2>
-    <div class="mb-8 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+    <div class="mb-6 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         @forelse ($openIncidents as $incident)
             <a href="{{ route('incidents.show', $incident) }}" class="card block border-t-4 border-t-red-600 p-4 transition hover:shadow-md">
                 <div class="mb-1 flex items-center justify-between gap-2">
@@ -32,33 +32,9 @@
         @endforelse
     </div>
 
-    <h2 class="mb-3 font-semibold text-slate-800">Riwayat Gamas</h2>
-    <div class="card overflow-x-auto">
-        <table class="min-w-full divide-y divide-slate-200 text-sm">
-            <thead class="bg-slate-50 text-left text-xs font-semibold tracking-wide text-slate-500 uppercase">
-                <tr>
-                    <th class="px-4 py-3">No. Gamas</th>
-                    <th class="px-4 py-3">Gangguan</th>
-                    <th class="px-4 py-3">Area</th>
-                    <th class="px-4 py-3">Pelanggan</th>
-                    <th class="px-4 py-3">Durasi</th>
-                    <th class="px-4 py-3">Selesai</th>
-                </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-100">
-                @forelse ($closedIncidents as $incident)
-                    <tr class="hover:bg-slate-50">
-                        <td class="px-4 py-3"><a href="{{ route('incidents.show', $incident) }}" class="font-mono text-xs font-semibold text-indigo-700 hover:underline">{{ $incident->incident_number }}</a></td>
-                        <td class="px-4 py-3 font-medium">{{ $incident->title }}</td>
-                        <td class="px-4 py-3 text-slate-600">{{ $incident->area }}</td>
-                        <td class="px-4 py-3">{{ $incident->tickets_count }}</td>
-                        <td class="px-4 py-3 text-slate-600">{{ $incident->created_at->diffForHumans($incident->resolved_at, true) }}</td>
-                        <td class="px-4 py-3 text-xs text-slate-500">{{ $incident->resolved_at?->format('d/m/Y H:i') }}</td>
-                    </tr>
-                @empty
-                    <tr><td colspan="6" class="px-4 py-10 text-center text-slate-400">Belum ada gamas yang selesai</td></tr>
-                @endforelse
-            </tbody>
-        </table>
-    </div>
+    @if (auth()->user()->role !== App\Enums\Role::TEKNISI && auth()->user()->canAccess(App\Enums\Menu::ARCHIVE))
+        <a href="{{ route('archive.index', ['type' => 'gamas']) }}" class="inline-flex items-center gap-2 text-sm font-semibold text-indigo-700 hover:underline">
+            <i data-lucide="archive" class="h-4 w-4"></i>Gamas yang sudah selesai ada di Arsip
+        </a>
+    @endif
 </x-layouts.app>
