@@ -104,6 +104,22 @@ class CustomerMaterialTest extends TestCase
         $this->get('/gudang/pelanggan/QC-0012')->assertOk()->assertSee($ticket->ticket_number);
     }
 
+    public function test_a_modem_swap_on_a_repair_replaces_the_customers_modem_in_gudang_pelanggan(): void
+    {
+        $old = CustomerMaterial::query()->create(['customer_code' => 'QC-0012', 'item_name' => 'MODEM LAMA', 'serial_number' => 'OLD-1', 'quantity' => 1, 'unit' => 'pcs', 'installed_at' => now()->subYear()]);
+        $ticket = Ticket::factory()->status(TicketStatus::PERBAIKAN)->assignedTo($this->technician)
+            ->create(['repair_started_at' => now(), 'customer_id' => 'QC-0012', 'customer_name' => 'Rika Sucianti']);
+
+        $this->actingAs($this->technician)->post("/tickets/{$ticket->ticket_number}/actions/LAPOR_PERBAIKAN_SELESAI", ['repair_actions' => ['Ganti modem / ONT'],
+            'materials' => [['technician_id' => $this->technician->id, 'code' => 'MDM001', 'serial' => 'ZTE-B']],
+            'removed_any' => 'ya', 'removed_devices' => [['name' => 'MODEM LAMA', 'serial' => 'OLD-1', 'condition' => 'RUSAK', 'quantity' => 1]]])->assertSessionHasNoErrors();
+        // The old one leaves the customer at once; the new one is theirs once the warehouse approves the material.
+        $this->assertNotNull($old->fresh()->removed_at);
+        $this->actingAs($this->warehouse)->post("/gudang/pengajuan/{$ticket->materialRequests()->sole()->id}/setujui")->assertSessionHasNoErrors();
+
+        $this->assertSame(['ZTE-B'], CustomerMaterial::query()->installed()->ofCustomer('QC-0012')->pluck('serial_number')->all());
+    }
+
     public function test_removing_material_takes_it_back_to_the_office_or_writes_it_off(): void
     {
         $this->install()->assertSessionHasNoErrors();

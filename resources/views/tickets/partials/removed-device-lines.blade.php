@@ -3,7 +3,8 @@
      scans one), and up to 3 photos go along. Posts removed_any and
      removed_devices[n][item, name, serial, mac, quantity, condition, notes, photos[]].
      A repair action that swaps a device (Ganti modem) asks for the old one here: it answers "Ya", adds a device limited
-     to the action's category (or its one item), and takes it back off when the action is untapped. --}}
+     to the action's category (or its one item), and takes it back off when the action is untapped. The device the
+     customer has on record (Gudang Pelanggan, with its SN) fills it in, and can be picked on any line. --}}
 @php
     $blank = ['item' => '', 'name' => '', 'serial' => '', 'mac' => '', 'quantity' => 1, 'condition' => 'TIDAK_TAHU', 'notes' => '', 'category' => null, 'fromAction' => null];
     $oldDevices = collect(array_values(old('removed_devices', [])) ?: [$blank])
@@ -16,11 +17,31 @@
     $catalog = $removableItems->sortBy(fn ($item) => [$item->category?->name ?? 'Tanpa kategori', $item->name])->values()
         ->map(fn ($item) => ['code' => $item->code, 'name' => $item->name, 'category' => $item->item_category_id, 'group' => $item->category?->name ?? 'Tanpa kategori']);
     $removedError = collect($errors->get('removed_devices.*'))->flatten()->first();
+    // What the customer has on record with an SN: the old device a swap takes off.
+    $installedDevices = $ticket->customer_id
+        ? App\Models\CustomerMaterial::query()->installed()->ofCustomer($ticket->customer_id)->whereNotNull('serial_number')->where('serial_number', '!=', '')
+            ->with('item:id,code,item_category_id')->latest('installed_at')->latest('id')->get()
+            ->map(fn ($device) => ['code' => $device->item && $removableItems->contains('code', $device->item->code) ? $device->item->code : '',
+                'category' => $device->item?->item_category_id, 'name' => $device->item_name, 'serial' => $device->serial_number, 'mac' => $device->formattedMac() ?? '',
+                'since' => $device->installed_at?->format('d/m/Y')])->values()
+        : collect();
 @endphp
 <div x-data="{
-        answer: @js((string) old('removed_any', '')), devices: @js($oldDevices), blank: @js($blank), items: @js((object) $itemFlags->all()), catalog: @js($catalog), next: 100,
+        answer: @js((string) old('removed_any', '')), devices: @js($oldDevices), blank: @js($blank), items: @js((object) $itemFlags->all()), catalog: @js($catalog), installed: @js($installedDevices), next: 100,
         options(device) { return device.category ? this.catalog.filter((item) => String(item.category) === String(device.category)) : this.catalog },
         groupsOf(device) { return [...new Set(this.options(device).map((item) => item.group))] },
+        // A device on the customer's record fills a line: its item, SN and MAC.
+        useInstalled(device, record) {
+            device.item = record.code;
+            device.name = record.code ? '' : record.name;
+            device.serial = record.serial;
+            device.mac = record.mac;
+            device.quantity = 1;
+        },
+        installedFor(device) {
+            // A record not linked to Master Barang has no category: it may still be the one.
+            return this.installed.filter((record) => ! device.category || ! record.category || String(record.category) === String(device.category));
+        },
         add(detail) {
             const spec = detail.spec || {};
             const device = { ...this.blank, uid: this.next++, fromAction: detail.action, notes: detail.name };
@@ -31,6 +52,12 @@
             } else if (spec.type === 'item' && this.catalog.some((item) => item.code === spec.ref)) {
                 device.item = spec.ref;
             }
+            // The one the customer has of that kind, not already on another line.
+            const taken = this.devices.map((line) => line.serial);
+            const free = this.installed.filter((record) => ! taken.includes(record.serial));
+            const record = free.find((record) => spec.type === 'category' ? String(record.category) === String(spec.ref) : spec.type === 'item' ? record.code === spec.ref : true)
+                ?? free.find((record) => ! record.category);
+            if (record) this.useInstalled(device, record);
             const untouched = this.devices.length === 1 && ! this.devices[0].item && ! this.devices[0].name && ! this.devices[0].serial;
             this.devices = untouched ? [device] : [...this.devices, device];
             this.answer = 'ya';
@@ -60,7 +87,7 @@
                 <div class="space-y-2 rounded-lg bg-slate-50 p-2.5">
                     <div class="flex items-center gap-2">
                         <select :name="`removed_devices[${index}][item]`" x-model="device.item" class="input flex-1">
-                            <option value="">Lainnya (tidak ada di daftar)</option>
+                            <option value="">Tidak ada di daftar, minta Tim Warehouse kategorikan</option>
                             <template x-for="group in groupsOf(device)" :key="group">
                                 <optgroup :label="group">
                                     <template x-for="item in options(device).filter((option) => option.group === group)" :key="item.code">
@@ -71,8 +98,25 @@
                         </select>
                         <button type="button" x-show="devices.length > 1" @click="devices.splice(index, 1)" class="shrink-0 text-xs font-semibold text-slate-400 hover:text-rose-600">Hapus</button>
                     </div>
-                    <input x-show="! device.item" :name="`removed_devices[${index}][name]`" x-model="device.name" :required="! device.item" :disabled="!! device.item"
-                        class="input" maxlength="150" placeholder="Nama alat, mis. Router TP-Link, Adaptor 12V">
+                    {{-- Tap the customer's device on record to fill the line in. --}}
+                    <template x-if="installedFor(device).length">
+                        <div class="rounded-lg border border-indigo-100 bg-white p-2">
+                            <p class="mb-1 text-xs text-slate-500">Terpasang di pelanggan (Gudang Pelanggan), ketuk untuk isi:</p>
+                            <div class="flex flex-wrap gap-1.5">
+                                <template x-for="record in installedFor(device)" :key="record.serial">
+                                    <button type="button" @click="useInstalled(device, record)" class="rounded-full border px-2.5 py-1 text-left text-xs"
+                                        :class="device.serial === record.serial ? 'border-indigo-600 bg-indigo-50 font-semibold text-indigo-700' : 'border-slate-200 text-slate-700 hover:border-indigo-300'">
+                                        <span x-text="record.name"></span> · <span class="font-mono" x-text="record.serial"></span>
+                                    </button>
+                                </template>
+                            </div>
+                        </div>
+                    </template>
+                    <div x-show="! device.item" class="space-y-1">
+                        <input :name="`removed_devices[${index}][name]`" x-model="device.name" :required="! device.item" :disabled="!! device.item"
+                            class="input" maxlength="150" placeholder="Sebutkan alatnya, mis. Router TP-Link, Adaptor 12V">
+                        <p class="text-xs text-slate-500">Cukup tulis yang terlihat; Tim Warehouse yang menentukan barangnya saat alat diserahkan.</p>
+                    </div>
 
                     {{-- An item tracked by SN needs its SN; anything else may still have one. --}}
                     <div class="grid gap-2" :class="items[device.item]?.mac || ! device.item ? 'grid-cols-2' : 'grid-cols-1'">

@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Enums\Role;
 use App\Enums\TicketStatus;
+use App\Models\CustomerMaterial;
+use App\Models\Item;
 use App\Models\ItemCategory;
 use App\Models\RepairAction;
 use App\Models\Ticket;
@@ -141,5 +143,21 @@ class RepairActionTest extends TestCase
         $this->actingAs($this->technician)->get('/tindakan-perbaikan')->assertForbidden();
         $this->actingAs($this->userWithRole(Role::HELPDESK))->post('/tindakan-perbaikan', ['name' => 'X'])->assertForbidden();
         $this->actingAs($this->spv)->get('/settings')->assertOk()->assertSee('Tindakan Perbaikan');
+    }
+
+    public function test_the_device_the_customer_has_on_record_is_offered_for_the_swap(): void
+    {
+        $ticket = $this->repairing('Modem Mati / Tidak Ada Daya');
+        $ticket->update(['customer_id' => 'CUST-9']);
+        $modem = Item::query()->create(['code' => 'MDM001', 'name' => 'ONT ZTE F609', 'tracks_serial' => true,
+            'item_category_id' => ItemCategory::query()->where('name', 'like', 'Modem%')->value('id')]);
+        CustomerMaterial::query()->create(['customer_code' => 'cust-9', 'item_id' => $modem->id, 'item_name' => 'ONT ZTE F609', 'serial_number' => 'ZTEGOLD777',
+            'mac' => 'AABBCCDDEEFF', 'quantity' => 1, 'unit' => 'pcs', 'installed_at' => now()->subYear()]);
+        CustomerMaterial::query()->create(['customer_code' => 'CUST-9', 'item_name' => 'Modem dulu', 'serial_number' => 'GONE1',
+            'quantity' => 1, 'unit' => 'pcs', 'installed_at' => now()->subYears(2), 'removed_at' => now()->subYear()]);
+
+        $this->actingAs($this->technician)->get("/tickets/{$ticket->ticket_number}")->assertOk()
+            ->assertSee('ZTEGOLD777')->assertSee('AA:BB:CC:DD:EE:FF')->assertDontSee('GONE1')
+            ->assertSee('Terpasang di pelanggan (Gudang Pelanggan)');
     }
 }

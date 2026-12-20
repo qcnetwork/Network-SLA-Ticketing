@@ -95,7 +95,7 @@ class RemovedDeviceTest extends TestCase
         $this->actingAs($this->technician)->get("/tickets/{$this->ticket->ticket_number}")->assertOk()
             // Offered from the page's data, so a swap action can narrow the list to one category.
             ->assertSee('ONT ZTE F609')->assertSee('MDM001')
-            ->assertSee('Lainnya (tidak ada di daftar)');
+            ->assertSee('Tidak ada di daftar, minta Tim Warehouse kategorikan');
 
         // An item tracked by SN needs its SN.
         $this->report($this->technician, ['removed_any' => 'ya', 'removed_devices' => [['item' => 'MDM001', 'condition' => 'RUSAK']]])
