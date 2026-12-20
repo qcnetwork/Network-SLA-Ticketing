@@ -93,7 +93,8 @@ class RemovedDeviceTest extends TestCase
         Storage::fake(TicketAttachment::DISK);
         $modem = Item::query()->create(['code' => 'MDM001', 'name' => 'ONT ZTE F609', 'tracks_serial' => true, 'scans_mac' => true]);
         $this->actingAs($this->technician)->get("/tickets/{$this->ticket->ticket_number}")->assertOk()
-            ->assertSee('<option value="MDM001">ONT ZTE F609 (MDM001)</option>', false)
+            // Offered from the page's data, so a swap action can narrow the list to one category.
+            ->assertSee('ONT ZTE F609')->assertSee('MDM001')
             ->assertSee('Lainnya (tidak ada di daftar)');
 
         // An item tracked by SN needs its SN.

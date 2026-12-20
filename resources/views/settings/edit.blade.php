@@ -9,6 +9,7 @@
             <h2 class="flex items-center gap-2 p-6 pb-4 font-semibold"><i data-lucide="clipboard-list" class="h-4 w-4 text-indigo-600"></i>Pilihan Tiket</h2>
             @foreach ([
                 ['route' => 'categories.index', 'icon' => 'tag', 'title' => 'Kategori Kendala', 'description' => 'Pilihan kategori saat membuat tiket dan mengubah kategori.', 'count' => $categoryCount],
+                ['route' => 'repair-actions.index', 'icon' => 'wrench', 'title' => 'Tindakan Perbaikan', 'description' => 'Pilihan tindakan teknisi di laporan perbaikan, beserta material yang otomatis terisi.', 'count' => $repairActionCount],
                 ['route' => 'modems.index', 'icon' => 'router', 'title' => 'Jenis Modem / ONT', 'description' => 'Saran tipe modem saat Helpdesk mencatat perangkat pelanggan.', 'count' => $modemCount],
                 ['route' => 'packages.index', 'icon' => 'package', 'title' => 'Paket Layanan', 'description' => 'Pilihan paket saat CS membuat tiket Pasang Baru (PSB).', 'count' => $packageCount],
             ] as $link)

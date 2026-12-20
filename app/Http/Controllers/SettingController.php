@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\ModemType;
+use App\Models\RepairAction;
 use App\Models\ServicePackage;
 use App\Models\Setting;
 use App\Models\TicketCategory;
@@ -27,6 +28,7 @@ class SettingController extends Controller
             'categoryCount' => TicketCategory::query()->where('active', true)->count(),
             'modemCount' => ModemType::query()->where('active', true)->count(),
             'packageCount' => ServicePackage::query()->where('active', true)->count(),
+            'repairActionCount' => RepairAction::query()->where('active', true)->count(),
             'backupFormats' => DatabaseBackup::formats(),
             'sheetsPending' => app(SheetSync::class)->pendingCount(),
         ]);

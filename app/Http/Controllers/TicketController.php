@@ -14,6 +14,7 @@ use App\Models\Incident;
 use App\Models\MaterialRequestLine;
 use App\Models\ModemType;
 use App\Models\RemovedDevice;
+use App\Models\RepairAction;
 use App\Models\SerialUnit;
 use App\Models\ServicePackage;
 use App\Models\Stock;
@@ -128,6 +129,8 @@ class TicketController extends Controller
             // What every technician carries, offered in the repair resume's material list.
             ...($ticket->status === TicketStatus::PERBAIKAN || $user->can('resubmitMaterial', $ticket)
                 ? $this->technicianStock($ticket) : ['crewStock' => [], 'stockHolders' => []]),
+            // Offered on the repair resume, those meant for this ticket's category first.
+            'repairActions' => $ticket->status === TicketStatus::PERBAIKAN ? RepairAction::forResume($ticket->category) : [],
             'flow' => [
                 TicketStatus::PROSES_CS,
                 TicketStatus::ANTRIAN_HELPDESK,
@@ -176,7 +179,7 @@ class TicketController extends Controller
      * a teammate who handed over a modem on site. Quantities stay out of the page: the resume only names
      * what was used. Stock already claimed by a resume still waiting for the warehouse is left out.
      *
-     * @return array{crewStock: array<int, list<array{code: string, name: string, serial: bool}>>, stockHolders: list<array{id: int, name: string}>}
+     * @return array{crewStock: array<int, list<array{code: string, name: string, serial: bool, category: int|null}>>, stockHolders: list<array{id: int, name: string}>}
      */
     private function technicianStock(Ticket $ticket): array
     {
@@ -207,6 +210,8 @@ class TicketController extends Controller
                 'code' => $stock->item->code,
                 'name' => $stock->item->name,
                 'serial' => $stock->item->tracks_serial,
+                // A repair action may add "any item of this category" for the technician to pick.
+                'category' => $stock->item->item_category_id,
             ])->values()->all(), $stocks->first()->warehouse))
             ->all()];
     }
@@ -271,6 +276,9 @@ class TicketController extends Controller
             'removed_devices.*.quantity' => ['nullable', 'integer', 'min:1', 'max:1000'],
             'removed_devices.*.condition' => ['nullable', Rule::in(array_keys(RemovedDevice::FIELD_CONDITIONS))],
             'removed_devices.*.notes' => ['nullable', 'string', 'max:255'],
+            // What was done on the visit, picked from the Supervisor's list.
+            'repair_actions' => ['nullable', 'array', 'max:20'],
+            'repair_actions.*' => ['string', Rule::in(RepairAction::activeNames())],
             ...DocumentationPhotoStore::rules(),
         ], ['removed_any.required' => 'Jawab dulu: ada alat yang dicabut dari pelanggan?'] + DocumentationPhotoStore::MESSAGES);
 

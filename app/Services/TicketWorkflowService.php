@@ -427,7 +427,12 @@ class TicketWorkflowService
                         throw ValidationException::withMessages(['action' => 'Teknisi harus memulai pengerjaan sebelum mengirim laporan selesai']);
                     }
                     $ticket->status = TicketStatus::MENUNGGU_KONFIRMASI;
-                    $ticket->technician_notes = $notes ?? 'Perbaikan fisik di lokasi telah selesai.';
+                    // The actions picked lead the resume; the typed note only adds to them.
+                    $actions = array_values(array_unique(array_filter($data['repair_actions'] ?? [], 'is_string')));
+                    $ticket->repair_actions = $actions ?: null;
+                    $ticket->technician_notes = $actions
+                        ? 'Tindakan: '.implode(', ', $actions).'.'.($notes ? "\n{$notes}" : '')
+                        : ($notes ?? 'Perbaikan fisik di lokasi telah selesai.');
                     $ticket->resolved_at = $now;
                     $materials = $this->inventory->requestForTicket($ticket, $data['materials'] ?? [], $actor);
                     // Devices taken off the customer: carried by the technician until the warehouse receives them.

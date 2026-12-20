@@ -18,6 +18,7 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PartnerController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\RemovedDeviceController;
+use App\Http\Controllers\RepairActionController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SaleController;
 use App\Http\Controllers\ServicePackageController;
@@ -190,6 +191,8 @@ Route::middleware('auth')->group(function () {
         Route::resource('categories', TicketCategoryController::class)->only(['index', 'store', 'update', 'destroy'])->parameters(['categories' => 'id']);
         Route::resource('modems', ModemTypeController::class)->only(['index', 'store', 'update', 'destroy'])->parameters(['modems' => 'id']);
         Route::resource('packages', ServicePackageController::class)->only(['index', 'store', 'update', 'destroy'])->parameters(['packages' => 'id']);
+        Route::resource('tindakan-perbaikan', RepairActionController::class)->only(['index', 'store', 'update', 'destroy'])
+            ->parameters(['tindakan-perbaikan' => 'id'])->names('repair-actions');
         Route::get('/settings', [SettingController::class, 'edit'])->name('settings.edit');
         Route::put('/settings', [SettingController::class, 'update'])->name('settings.update');
         Route::post('/settings/telegram-test', [SettingController::class, 'test'])->name('settings.test');

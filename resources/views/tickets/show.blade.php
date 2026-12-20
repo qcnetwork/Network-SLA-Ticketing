@@ -482,23 +482,103 @@
                         @endif
                     </form>
                 @else
-                    <form method="POST" action="{{ $actionUrl(A::LAPOR_PERBAIKAN_SELESAI) }}" enctype="multipart/form-data" class="{{ $stepCard }} space-y-3"
-                        x-data="repairMaterials(@js($materialForm))" data-confirm="Kirim laporan perbaikan selesai? Tiket lanjut ke Menunggu Konfirmasi pelanggan.">
+                    {{-- The resume opens as a full-screen sheet on a phone (a dialog on a computer): tap what was done, the material
+                         it took fills in from the technician's own stock, then add a note and photos. --}}
+                    <form method="POST" action="{{ $actionUrl(A::LAPOR_PERBAIKAN_SELESAI) }}" enctype="multipart/form-data"
+                        x-data="repairMaterials(@js($materialForm + ['actions' => $repairActions, 'chosenActions' => old('repair_actions', []), 'sheet' => old('_panel') === 'resume']))"
+                        x-effect="document.body.classList.toggle('overflow-hidden', sheet)"
+                        data-confirm="Kirim laporan perbaikan selesai? Tiket lanjut ke Menunggu Konfirmasi pelanggan.">
                         @csrf
-                        <h3 class="font-semibold">Resume Perbaikan</h3>
-                        <p class="text-sm text-slate-500">
-                            Dimulai {{ $ticket->repair_started_at->diffForHumans() }}.
-                            @unless ($isFieldTechnician)
-                                Isi hasil pekerjaan teknisi <span class="font-medium text-slate-700">{{ $ticket->technicianNames() ?: '-' }}</span> dan lampirkan foto/video dari mereka.
-                            @endunless
-                        </p>
-                        <textarea name="notes" rows="4" class="input" required placeholder="Tindakan fisik: splicing FO, ganti konektor, redaman akhir, dll">{{ old('notes') }}</textarea>
+                        <input type="hidden" name="_panel" value="resume">
+                        <div class="{{ $stepCard }} space-y-3">
+                            <h3 class="font-semibold">Resume Perbaikan</h3>
+                            <p class="text-sm text-slate-500">
+                                Dimulai {{ $ticket->repair_started_at->diffForHumans() }}.
+                                @unless ($isFieldTechnician)
+                                    Isi hasil pekerjaan teknisi <span class="font-medium text-slate-700">{{ $ticket->technicianNames() ?: '-' }}</span> dan lampirkan foto/video dari mereka.
+                                @endunless
+                            </p>
+                            @if ($errors->any() && old('_panel') === 'resume')
+                                <p class="rounded-lg bg-rose-50 p-2 text-xs text-rose-700">Laporan belum terkirim, cek lagi isiannya.</p>
+                            @endif
+                            <button type="button" @click="sheet = true" class="btn-success w-full"><i data-lucide="clipboard-check" class="h-4 w-4"></i>Isi Laporan Perbaikan</button>
+                        </div>
 
-                        @include('tickets.partials.material-lines')
-                        @include('tickets.partials.removed-device-lines')
+                        <div x-show="sheet" x-cloak class="fixed inset-0 z-50 flex items-stretch justify-center bg-slate-900/50 sm:items-center sm:p-4"
+                            @click.self="sheet = false" @keydown.escape.window="sheet = false" role="dialog" aria-modal="true" aria-labelledby="resume_title">
+                            <div class="flex h-full w-full flex-col bg-white sm:h-auto sm:max-h-[92vh] sm:max-w-2xl sm:rounded-2xl sm:shadow-2xl">
+                                <div class="flex items-center gap-3 border-b border-slate-200 px-4 py-3">
+                                    <button type="button" @click="sheet = false" class="-ml-1 rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label="Tutup">
+                                        <i data-lucide="x" class="h-5 w-5"></i>
+                                    </button>
+                                    <div class="min-w-0">
+                                        <h2 id="resume_title" class="font-semibold text-slate-900">Laporan Perbaikan</h2>
+                                        <p class="truncate text-xs text-slate-500">{{ $ticket->ticket_number }} · {{ $ticket->customer_name }} · {{ $ticket->category }}</p>
+                                    </div>
+                                </div>
 
-                        <x-photo-input id="repair_photos" />
-                        <button class="btn-success w-full"><i data-lucide="check-circle-2" class="h-4 w-4"></i>Kirim Laporan Selesai</button>
+                                <div class="flex-1 space-y-5 overflow-y-auto px-4 py-4">
+                                    @if ($repairActions)
+                                        <section>
+                                            <h3 class="mb-1 text-sm font-semibold text-slate-800">1. Apa yang dikerjakan?</h3>
+                                            <p class="mb-2 text-xs text-slate-500">Ketuk semua yang dilakukan. Material yang biasa dipakai langsung masuk ke daftar di bawah.</p>
+                                            <div class="flex flex-wrap gap-2">
+                                                <template x-for="action in (suggestedActions.length ? suggestedActions : actions)" :key="action.id">
+                                                    <button type="button" @click="toggleAction(action)" :aria-pressed="isChosen(action)"
+                                                        :class="isChosen(action) ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-700'"
+                                                        class="min-h-11 rounded-full border px-4 py-2 text-sm font-medium transition">
+                                                        <span x-show="isChosen(action)">&check; </span><span x-text="action.name"></span>
+                                                    </button>
+                                                </template>
+                                            </div>
+                                            <template x-if="suggestedActions.length && otherActions.length">
+                                                <div class="mt-2">
+                                                    <button type="button" @click="showOtherActions = ! showOtherActions" class="text-xs font-semibold text-indigo-700"
+                                                        x-text="showOtherActions ? 'Sembunyikan tindakan lain' : `Tindakan lain (${otherActions.length})`"></button>
+                                                    <div x-show="showOtherActions" class="mt-2 flex flex-wrap gap-2">
+                                                        <template x-for="action in otherActions" :key="action.id">
+                                                            <button type="button" @click="toggleAction(action)" :aria-pressed="isChosen(action)"
+                                                                :class="isChosen(action) ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-700'"
+                                                                class="min-h-11 rounded-full border px-4 py-2 text-sm font-medium transition">
+                                                                <span x-show="isChosen(action)">&check; </span><span x-text="action.name"></span>
+                                                            </button>
+                                                        </template>
+                                                    </div>
+                                                </div>
+                                            </template>
+                                            <template x-for="name in chosen" :key="name">
+                                                <input type="hidden" name="repair_actions[]" :value="name">
+                                            </template>
+                                            <x-field-error name="repair_actions" />
+                                        </section>
+                                    @endif
+
+                                    <section>
+                                        <h3 class="mb-2 text-sm font-semibold text-slate-800">{{ $repairActions ? '2. ' : '' }}Material & alat</h3>
+                                        <div class="space-y-3">
+                                            @include('tickets.partials.material-lines')
+                                            @include('tickets.partials.removed-device-lines')
+                                        </div>
+                                    </section>
+
+                                    <section>
+                                        <label for="repair_notes" class="mb-1 block text-sm font-semibold text-slate-800">{{ $repairActions ? '3. ' : '' }}Catatan</label>
+                                        <textarea id="repair_notes" name="notes" rows="3" class="input" maxlength="2000" :required="! chosen.length"
+                                            :placeholder="chosen.length ? 'Tambahan (opsional): redaman akhir, posisi tiang, dll' : 'Tindakan fisik: splicing FO, ganti konektor, redaman akhir, dll'">{{ old('notes') }}</textarea>
+                                        <x-field-error name="notes" />
+                                    </section>
+
+                                    <section>
+                                        <x-photo-input id="repair_photos" />
+                                    </section>
+                                </div>
+
+                                <div class="border-t border-slate-200 bg-white px-4 py-3" style="padding-bottom: max(0.75rem, env(safe-area-inset-bottom))">
+                                    <p x-show="chosen.length" class="mb-2 truncate text-xs text-slate-500" x-text="`Tindakan: ${chosen.join(', ')}`"></p>
+                                    <button class="btn-success w-full py-3"><i data-lucide="check-circle-2" class="h-4 w-4"></i>Kirim Laporan Selesai</button>
+                                </div>
+                            </div>
+                        </div>
                     </form>
                 @endif
             @endif

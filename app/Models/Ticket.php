@@ -108,6 +108,7 @@ class Ticket extends Model
             'odp_latitude' => 'float',
             'odp_longitude' => 'float',
             'odp_distance' => 'integer',
+            'repair_actions' => 'array',
         ];
     }
 

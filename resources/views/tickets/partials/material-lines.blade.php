@@ -31,26 +31,37 @@
             </div>
 
             <template x-for="(line, l) in group.lines" :key="line.key">
-                <div class="grid grid-cols-[1fr_4.5rem_auto] gap-2 rounded-md border border-slate-200 bg-white p-2">
+                <div class="space-y-2 rounded-md border border-slate-200 bg-white p-2">
                     <input type="hidden" :name="`materials[${rowIndex(g, l)}][technician_id]`" :value="group.technician_id">
-                    <select :name="`materials[${rowIndex(g, l)}][code]`" x-model="line.code" @change="line.serial = ''" class="input text-sm" required :disabled="! group.technician_id">
-                        <option value="" x-text="! group.technician_id ? 'Pilih stok gudang dulu' : (itemsOf(group).length ? 'Pilih barang' : 'Gudang ini kosong')"></option>
-                        <template x-for="item in itemsOf(group)" :key="item.code">
+                    <select :name="`materials[${rowIndex(g, l)}][code]`" x-model="line.code" @change="line.serial = ''" class="input w-full text-sm" required :disabled="! group.technician_id">
+                        <option value="" x-text="emptyLabel(group, line)"></option>
+                        <template x-for="item in optionsFor(group, line)" :key="item.code">
                             <option :value="item.code" :selected="item.code === line.code" x-text="itemLabel(item)"></option>
                         </template>
                     </select>
-                    <input x-show="! isSerial(group, line)" :name="`materials[${rowIndex(g, l)}][quantity]`" x-model="line.quantity" type="number" min="1" class="input text-sm" :required="! isSerial(group, line)">
-                    <span x-show="isSerial(group, line)" class="input bg-slate-50 text-center text-sm text-slate-500">1 unit</span>
-                    <button type="button" @click="removeLine(g, l)" class="btn-secondary px-2 text-xs" title="Hapus barang ini">&times;</button>
+                    <div class="flex items-center gap-2">
+                        {{-- A big stepper: typing numbers on a phone in the field is slow. --}}
+                        <div x-show="! isSerial(group, line)" class="flex items-center overflow-hidden rounded-lg border border-slate-300">
+                            <button type="button" @click="step(line, -1)" class="h-10 w-10 text-lg font-semibold text-slate-600 hover:bg-slate-100" aria-label="Kurangi">&minus;</button>
+                            <input :name="`materials[${rowIndex(g, l)}][quantity]`" x-model="line.quantity" type="number" min="1" inputmode="numeric"
+                                class="h-10 w-14 border-x border-slate-300 text-center text-sm focus:outline-none" :required="! isSerial(group, line)" aria-label="Jumlah">
+                            <button type="button" @click="step(line, 1)" class="h-10 w-10 text-lg font-semibold text-slate-600 hover:bg-slate-100" aria-label="Tambah">+</button>
+                        </div>
+                        <span x-show="isSerial(group, line)" class="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-500">1 unit (pakai SN)</span>
+                        <span x-show="line.fromAction" class="min-w-0 flex-1 truncate text-xs text-indigo-700" x-text="line.notes"></span>
+                        <span x-show="! line.fromAction" class="flex-1"></span>
+                        <button type="button" @click="removeLine(g, l)" class="btn-secondary h-10 px-3 text-xs text-rose-600" title="Hapus barang ini">Hapus</button>
+                    </div>
                     <template x-if="isSerial(group, line)">
-                        <select :name="`materials[${rowIndex(g, l)}][serial]`" x-model="line.serial" class="input col-span-3 font-mono text-sm" required>
+                        <select :name="`materials[${rowIndex(g, l)}][serial]`" x-model="line.serial" class="input w-full font-mono text-sm" required>
                             <option value="" x-text="loading[group.technician_id] ? 'Memuat SN...' : (unitsFor(group, line).length ? 'Pilih SN yang dipasang' : 'Tidak ada SN tersisa')"></option>
                             <template x-for="unit in unitsFor(group, line)" :key="unit.sn">
                                 <option :value="unit.sn" :selected="unit.sn === line.serial" x-text="unit.mac ? `${unit.sn} · ${unit.mac}` : unit.sn"></option>
                             </template>
                         </select>
                     </template>
-                    <input :name="`materials[${rowIndex(g, l)}][notes]`" x-model="line.notes" class="input col-span-3 text-xs" maxlength="255" placeholder="Keterangan (opsional), mis. modem lama ditarik">
+                    {{-- A line an action added keeps the action's name as its note, shown above instead of in a field. --}}
+                    <input x-show="! line.fromAction" :name="`materials[${rowIndex(g, l)}][notes]`" x-model="line.notes" class="input w-full text-xs" maxlength="255" placeholder="Keterangan (opsional)">
                 </div>
             </template>
 
