@@ -44,6 +44,8 @@
         $hasNextStep = $canForward || $canCsClose || $canClaim || $canResolve || $canRepair || $canResubmitMaterial || $canConfirm;
         $hasNotes = $canUrgency || $canHelpdeskInfo || $canDocument;
         $hasMore = $canRecategorize || $canJoinIncident || auth()->user()->can('share', $ticket);
+        // Panels beside the next step: on a wide screen they get a column of their own.
+        $hasSidePanels = $canPend || $canReassign || $canRequeue || $ticket->incident || $hasNotes || $hasMore;
         // Reopen the folded form that failed validation, so its message and input are not hidden.
         $openPanel = $errors->any() ? old('_panel') : null;
         $stepCard = 'card border-t-4 border-t-indigo-600 p-5';
@@ -138,8 +140,8 @@
     </div>
 
     {{-- On phones the actions sit between the ticket details and the long history; on desktop they form the right column. --}}
-    <div class="grid gap-6 lg:grid-cols-3 lg:grid-rows-[auto_1fr]">
-        <div class="space-y-6 lg:col-span-2">
+    <div class="grid gap-6 lg:grid-cols-3 lg:grid-rows-[auto_1fr] 2xl:grid-cols-2">
+        <div class="space-y-6 lg:col-span-2 2xl:col-span-1">
             {{-- Customer & complaint --}}
             <section class="card p-5" x-data="{ editing: @js($errors->hasAny(['customer', 'customer_name', 'customer_phone', 'customer_id', 'customer_address'])) }">
                 <div class="mb-4 flex items-center justify-between gap-3">
@@ -322,15 +324,17 @@
         </div>
 
         {{-- History --}}
-        <div class="order-last lg:order-none lg:col-span-2">
+        <div class="order-last lg:order-none lg:col-span-2 2xl:col-span-1">
             <section class="card p-5">
                 <h2 class="mb-4 flex items-center gap-2 font-semibold text-slate-800"><i data-lucide="history" class="h-4 w-4"></i>Riwayat Tiket</h2>
                 @include('tickets.partials.history')
             </section>
         </div>
 
-        {{-- Actions: the step that moves the ticket on comes first, notes that leave the status alone are folded below it. --}}
-        <aside class="space-y-4 lg:col-start-3 lg:row-span-2 lg:row-start-1">
+        {{-- Actions: the step that moves the ticket on comes first, notes that leave the status alone are folded below it.
+             On a wide screen the two sit side by side, so the ticket's details keep their width. --}}
+        <aside @class(['space-y-4 lg:col-start-3 lg:row-span-2 lg:row-start-1 2xl:col-start-2', '2xl:grid 2xl:grid-cols-2 2xl:items-start 2xl:gap-4 2xl:space-y-0' => $hasSidePanels])>
+            <div class="space-y-4">
             <div class="flex items-center justify-between gap-2 px-1">
                 <h2 class="flex items-center gap-2 text-xs font-bold tracking-wider text-indigo-700 uppercase">
                     <span class="flex h-5 w-5 items-center justify-center rounded-full bg-indigo-600 text-white"><i data-lucide="arrow-right" class="h-3 w-3"></i></span>Langkah Berikutnya
@@ -559,7 +563,9 @@
                     @endif
                 </div>
             @endunless
+            </div>
 
+            <div class="space-y-4">
             @if ($canPend)
                 {{-- A long hold: team coordination or a customer follow-up. The note shows on the ticket and the board. --}}
                 <section class="card" x-data="{ open: @js($openPanel === 'pending' ? 'pending' : null) }">
@@ -772,6 +778,7 @@
                         </section>
                 </div>
             @endif
+            </div>
         </aside>
     </div>
 </x-layouts.app>

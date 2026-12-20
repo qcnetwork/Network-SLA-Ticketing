@@ -17,6 +17,7 @@
         // A listed ticket may since have joined another gamas; only those still pointing here wait on this one.
         $waitsHere = fn ($ticket) => $ticket->status === S::GAMAS && $ticket->incident_id === $incident->id;
         $waiting = $incident->tickets->filter($waitsHere)->count();
+        $hasNextStep = $canAssign || $canStart || $canResolve;
     @endphp
 
     <a href="{{ route('incidents.index') }}" class="mb-4 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-indigo-700">
@@ -38,8 +39,8 @@
     </div>
 
     {{-- On phones the actions sit right after the gamas details; on desktop they form the right column. --}}
-    <div class="grid gap-6 lg:grid-cols-3 lg:grid-rows-[auto_1fr]">
-        <div class="space-y-6 lg:col-span-2">
+    <div class="grid gap-6 lg:grid-cols-3 lg:grid-rows-[auto_1fr] 2xl:grid-cols-2">
+        <div class="space-y-6 lg:col-span-2 2xl:col-span-1">
             <section class="card p-5">
                 <h2 class="mb-4 flex items-center gap-2 font-semibold text-slate-800"><i data-lucide="radio-tower" class="h-4 w-4"></i>Detail Gangguan</h2>
                 <dl class="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
@@ -69,7 +70,7 @@
 
         </div>
 
-        <div class="order-last space-y-6 lg:order-none lg:col-span-2">
+        <div class="order-last space-y-6 lg:order-none lg:col-span-2 2xl:col-span-1">
             {{-- Affected customers --}}
             <section class="card p-5" x-data="{ linking: false }">
                 <div class="mb-4 flex items-center justify-between gap-2">
@@ -149,8 +150,10 @@
             </section>
         </div>
 
-        {{-- Actions --}}
-        <aside class="space-y-4 lg:col-start-3 lg:row-span-2 lg:row-start-1">
+        {{-- Actions: the steps that move the gamas on, and progress updates beside them on a wide screen. --}}
+        <aside @class(['space-y-4 lg:col-start-3 lg:row-span-2 lg:row-start-1 2xl:col-start-2', '2xl:grid 2xl:grid-cols-2 2xl:items-start 2xl:gap-4 2xl:space-y-0' => $hasNextStep && $canUpdate])>
+            @if ($hasNextStep || ! $open || ! $canUpdate)
+            <div class="space-y-4">
             @if ($canAssign)
                 <form method="POST" action="{{ $actionUrl(IA::TUGASKAN_TEKNISI) }}" class="card space-y-3 p-5">
                     @csrf
@@ -171,20 +174,6 @@
                 </form>
             @endif
 
-            @if ($canUpdate)
-                <form method="POST" action="{{ $actionUrl(IA::UPDATE_PROGRES) }}" enctype="multipart/form-data" class="card space-y-3 p-5">
-                    @csrf
-                    <h3 class="flex items-center gap-2 font-semibold"><i data-lucide="camera" class="h-4 w-4 text-indigo-600"></i>Update Progres</h3>
-                    <textarea name="notes" rows="3" class="input" placeholder="Contoh: Penarikan kabel baru 60% selesai"></textarea>
-                    <div>
-                        <label class="label" for="update_estimate">Perbarui estimasi selesai</label>
-                        <input id="update_estimate" type="datetime-local" name="estimated_resolved_at" class="input">
-                    </div>
-                    <x-photo-input id="incident_photos" />
-                    <button class="btn-primary w-full"><i data-lucide="upload" class="h-4 w-4"></i>Simpan Update</button>
-                </form>
-            @endif
-
             @if ($canResolve)
                 <form method="POST" action="{{ $actionUrl(IA::GAMAS_SELESAI) }}" enctype="multipart/form-data" class="card space-y-3 p-5"
                     data-confirm="Selesaikan gamas? {{ $waiting }} tiket pelanggan akan pindah ke Menunggu Konfirmasi.">
@@ -202,8 +191,26 @@
                     <p class="flex items-center gap-2 font-medium text-emerald-700"><i data-lucide="check-circle-2" class="h-4 w-4"></i>Gamas sudah selesai.</p>
                     <p class="mt-1 text-slate-500">Konfirmasi pelanggan dilanjutkan di masing-masing tiket.</p>
                 </div>
-            @elseif (! ($canAssign || $canStart || $canUpdate || $canResolve))
+            @elseif (! ($hasNextStep || $canUpdate))
                 <div class="card p-5 text-sm text-slate-500">Tidak ada aksi untuk peran Anda pada tahap ini.</div>
+            @endif
+            </div>
+            @endif
+
+            @if ($canUpdate)
+            <div class="space-y-4">
+                <form method="POST" action="{{ $actionUrl(IA::UPDATE_PROGRES) }}" enctype="multipart/form-data" class="card space-y-3 p-5">
+                    @csrf
+                    <h3 class="flex items-center gap-2 font-semibold"><i data-lucide="camera" class="h-4 w-4 text-indigo-600"></i>Update Progres</h3>
+                    <textarea name="notes" rows="3" class="input" placeholder="Contoh: Penarikan kabel baru 60% selesai"></textarea>
+                    <div>
+                        <label class="label" for="update_estimate">Perbarui estimasi selesai</label>
+                        <input id="update_estimate" type="datetime-local" name="estimated_resolved_at" class="input">
+                    </div>
+                    <x-photo-input id="incident_photos" />
+                    <button class="btn-primary w-full"><i data-lucide="upload" class="h-4 w-4"></i>Simpan Update</button>
+                </form>
+            </div>
             @endif
         </aside>
     </div>
