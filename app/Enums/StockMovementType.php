@@ -13,6 +13,8 @@ enum StockMovementType: string
     case PENYESUAIAN = 'PENYESUAIAN';
     // A broken SN unit taken out of stock, parked until it is repaired (back in by RETUR) or thrown away.
     case RUSAK = 'RUSAK';
+    // A whole roll of cable opened in the main warehouse: one roll out, its meters in.
+    case BUKA_ROLL = 'BUKA_ROLL';
 
     public function label(): string
     {
@@ -25,6 +27,7 @@ enum StockMovementType: string
             self::KOREKSI => 'Batal Pemakaian',
             self::PENYESUAIAN => 'Adjust Stok',
             self::RUSAK => 'Rusak / Dianggurkan',
+            self::BUKA_ROLL => 'Buka Roll',
         };
     }
 
@@ -39,6 +42,7 @@ enum StockMovementType: string
             self::KOREKSI => 'rotate-ccw',
             self::PENYESUAIAN => 'sliders-horizontal',
             self::RUSAK => 'x-circle',
+            self::BUKA_ROLL => 'scissors',
         };
     }
 
@@ -53,6 +57,7 @@ enum StockMovementType: string
             self::KOREKSI => 'border-slate-300 bg-slate-50 text-slate-700',
             self::PENYESUAIAN => 'border-violet-300 bg-violet-50 text-violet-700',
             self::RUSAK => 'border-orange-300 bg-orange-50 text-orange-700',
+            self::BUKA_ROLL => 'border-teal-300 bg-teal-50 text-teal-700',
         };
     }
 }

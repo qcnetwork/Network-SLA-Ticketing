@@ -3,6 +3,7 @@
 use App\Http\Controllers\ApiDocController;
 use App\Http\Controllers\ArchiveController;
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\CableRollController;
 use App\Http\Controllers\ComplaintBoardController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\CustomerMaterialController;
@@ -96,6 +97,15 @@ Route::middleware('auth')->group(function () {
         Route::put('/gudang/kategori/{category}', [ItemCategoryController::class, 'update'])->name('item-categories.update');
         Route::delete('/gudang/kategori/{category}', [ItemCategoryController::class, 'destroy'])->name('item-categories.destroy');
         Route::post('/gudang/masuk', [WarehouseController::class, 'receive'])->name('warehouses.receive');
+        // Kabel Roll: whole rolls counted, opened rolls tracked by the meter, cut for technicians.
+        Route::get('/gudang/kabel', [CableRollController::class, 'index'])->name('cable-rolls.index');
+        Route::post('/gudang/kabel/masuk', [CableRollController::class, 'receive'])->name('cable-rolls.receive');
+        Route::post('/gudang/kabel/buka', [CableRollController::class, 'open'])->name('cable-rolls.open');
+        Route::post('/gudang/kabel/potong', [CableRollController::class, 'cut'])->name('cable-rolls.cut');
+        Route::post('/gudang/kabel/kirim', [CableRollController::class, 'send'])->name('cable-rolls.send');
+        Route::post('/gudang/kabel/jenis', [CableRollController::class, 'storeType'])->name('cable-rolls.store-type');
+        Route::get('/gudang/kabel/roll/{cableRoll}', [CableRollController::class, 'show'])->name('cable-rolls.show');
+        Route::put('/gudang/kabel/roll/{cableRoll}', [CableRollController::class, 'update'])->name('cable-rolls.update');
         Route::post('/gudang/kirim', [WarehouseController::class, 'send'])->name('warehouses.send');
         Route::post('/gudang/{warehouse}/retur', [WarehouseController::class, 'returnStock'])->name('warehouses.return');
         Route::post('/gudang/masuk-sn', [WarehouseController::class, 'receiveSerials'])->name('warehouses.receive-serials');

@@ -8,6 +8,8 @@ use App\Enums\Role;
 use App\Enums\StockMovementType;
 use App\Enums\TicketAction;
 use App\Enums\UsagePurpose;
+use App\Models\CableRoll;
+use App\Models\CableRollPiece;
 use App\Models\CustomerMaterial;
 use App\Models\CustomerMaterialLog;
 use App\Models\Item;
@@ -97,8 +99,15 @@ class InventoryService
 
             $movement = $this->move(StockMovementType::KIRIM, $item, $quantity, $main, $own, $actor,
                 $with("Diterima teknisi sebagai {$received} {$target->unit} {$target->code}"), give: false, takenBy: $takenBy);
-            $this->move(StockMovementType::KIRIM, $target, $received, $main, $own, $actor,
+            $sent = $this->move(StockMovementType::KIRIM, $target, $received, $main, $own, $actor,
                 $with("Konversi dari {$quantity} {$item->unit} {$item->code}"), take: false, takenBy: $takenBy);
+            // Each whole roll is still a roll on record, opened and handed over in one go.
+            for ($i = 0; $i < $quantity; $i++) {
+                $roll = $this->newRoll($item, $item->send_ratio, $actor, "Dikirim utuh ke {$technician->name}");
+                $this->putOnRoll($roll, $item->send_ratio, null, $actor, 'Roll dibuka');
+                $roll->decrement('remaining', $item->send_ratio);
+                CableRollPiece::query()->create(['cable_roll_id' => $roll->id, 'stock_movement_id' => $sent->id, 'quantity' => -$item->send_ratio, 'user_id' => $actor->id]);
+            }
             $this->notifyCollected($technician, $takenBy, $actor, "{$quantity} {$item->unit} {$item->code} {$item->name} ({$received} {$target->unit})");
 
             return $movement;
@@ -946,10 +955,17 @@ class InventoryService
             $item = $serial->item;
             if ($convert && $item->convertsOnSend()) {
                 $target = $this->conversionTarget($item, 'serials');
+                // A roll gives its own length, as received; the cable's standard length otherwise.
+                $meters = $serial->length ?: (int) $item->send_ratio;
                 $with = fn (string $line) => $notes ? "{$line} · {$notes}" : $line;
-                $this->move($type, $item, 1, $from, $to, $actor, $with("Dibuka teknisi jadi {$item->send_ratio} {$target->unit} {$target->code}"), serial: $serial, give: false, takenBy: $takenBy);
-                $this->move($type, $target, $item->send_ratio, $from, $to, $actor, $with("Konversi dari SN {$serial->serial_number} ({$item->code})"), take: false, takenBy: $takenBy);
+                $this->move($type, $item, 1, $from, $to, $actor, $with("Dibuka teknisi jadi {$meters} {$target->unit} {$target->code}"), serial: $serial, give: false, takenBy: $takenBy);
+                $sent = $this->move($type, $target, $meters, $from, $to, $actor, $with("Konversi dari SN {$serial->serial_number} ({$item->code})"), take: false, takenBy: $takenBy);
                 $serial->update(['warehouse_id' => null, 'converted_to_warehouse_id' => $to->id]);
+                // Still a roll on record: opened and handed over whole.
+                $roll = $this->newRoll($item, $meters, $actor, 'Dikirim utuh ke '.$this->holderOf($to), $serial);
+                $this->putOnRoll($roll, $meters, null, $actor, 'Roll dibuka');
+                $roll->decrement('remaining', $meters);
+                CableRollPiece::query()->create(['cable_roll_id' => $roll->id, 'stock_movement_id' => $sent->id, 'quantity' => -$meters, 'user_id' => $actor->id]);
 
                 continue;
             }
@@ -1001,7 +1017,7 @@ class InventoryService
      * Record a movement and apply it to stock. A converted send records both rows from main to the technician,
      * but only takes the source item from main ($give false) and only gives the target item to the technician ($take false).
      */
-    private function move(StockMovementType $type, Item $item, int $quantity, ?Warehouse $from, ?Warehouse $to, User $actor, ?string $notes, ?Ticket $ticket = null, ?SerialUnit $serial = null, ?Sale $sale = null, ?MaterialUsage $usage = null, bool $take = true, bool $give = true, bool $allowShort = false, ?User $takenBy = null): StockMovement
+    private function move(StockMovementType $type, Item $item, int $quantity, ?Warehouse $from, ?Warehouse $to, User $actor, ?string $notes, ?Ticket $ticket = null, ?SerialUnit $serial = null, ?Sale $sale = null, ?MaterialUsage $usage = null, bool $take = true, bool $give = true, bool $allowShort = false, ?User $takenBy = null, ?CableRoll $roll = null): StockMovement
     {
         if ($from && $take) {
             $stock = $this->stock($from, $item);
@@ -1016,7 +1032,7 @@ class InventoryService
             $this->stock($to, $item)->increment('quantity', $quantity);
         }
 
-        return StockMovement::query()->create([
+        $movement = StockMovement::query()->create([
             'type' => $type,
             'item_id' => $item->id,
             'serial_unit_id' => $serial?->id,
@@ -1030,6 +1046,179 @@ class InventoryService
             'taken_by' => $takenBy?->id,
             'notes' => $notes ? mb_substr($notes, 0, 255) : null,
         ]);
+
+        // Cable meters in the main warehouse are always on some roll: whatever moves them moves a roll too.
+        if ($this->isRollMeter($item)) {
+            if ($from && $take && $from->isMain()) {
+                $this->takeOffRolls($item, $quantity, $movement, $actor, $roll);
+            }
+            if ($to && $give && $to->isMain()) {
+                $this->putOnRoll($roll ?? $this->pool($item), $quantity, $movement, $actor);
+            }
+        }
+
+        return $movement;
+    }
+
+    /** @var array<int, bool> */
+    private array $rollMeters = [];
+
+    private function isRollMeter(Item $item): bool
+    {
+        return $this->rollMeters[$item->id] ??= Item::query()->cableRolls()->where('send_as_item_id', $item->id)->exists();
+    }
+
+    /**
+     * The row for meters of this cable that belong to no roll (returned leftovers, older stock).
+     */
+    private function pool(Item $meter): CableRoll
+    {
+        return CableRoll::query()->lockForUpdate()->firstOrCreate(
+            ['meter_item_id' => $meter->id, 'is_pool' => true],
+            ['roll_item_id' => Item::query()->cableRolls()->where('send_as_item_id', $meter->id)->orderBy('id')->value('id'), 'code' => "{$meter->code}-SISA"],
+        );
+    }
+
+    private function putOnRoll(CableRoll $roll, int $meters, ?StockMovement $movement, User $actor, ?string $notes = null): void
+    {
+        $roll->increment('remaining', $meters);
+        CableRollPiece::query()->create(['cable_roll_id' => $roll->id, 'stock_movement_id' => $movement?->id, 'quantity' => $meters, 'user_id' => $actor->id, 'notes' => $notes]);
+    }
+
+    /**
+     * Meters leaving the main warehouse come off the roll asked for, then the oldest opened rolls, then the
+     * pool, which takes whatever is still missing (it may go below zero, as the stock itself may).
+     */
+    private function takeOffRolls(Item $meter, int $meters, StockMovement $movement, User $actor, ?CableRoll $first): void
+    {
+        $rolls = CableRoll::query()->lockForUpdate()->where('meter_item_id', $meter->id)->where('is_pool', false)->where('remaining', '>', 0)
+            ->takingOrder()->get();
+        if ($first) {
+            $rolls = $rolls->reject(fn (CableRoll $roll) => $roll->is($first))->prepend($first->refresh());
+        }
+        foreach ($rolls as $roll) {
+            if ($meters < 1) {
+                return;
+            }
+            $cut = min($meters, max(0, $roll->remaining));
+            if ($cut < 1) {
+                continue;
+            }
+            $roll->decrement('remaining', $cut);
+            CableRollPiece::query()->create(['cable_roll_id' => $roll->id, 'stock_movement_id' => $movement->id, 'quantity' => -$cut, 'user_id' => $actor->id]);
+            $meters -= $cut;
+        }
+        if ($meters > 0) {
+            $pool = $this->pool($meter);
+            $pool->decrement('remaining', $meters);
+            CableRollPiece::query()->create(['cable_roll_id' => $pool->id, 'stock_movement_id' => $movement->id, 'quantity' => -$meters, 'user_id' => $actor->id]);
+        }
+    }
+
+    /**
+     * Whole rolls bought: they stay stacked, each with its own SN and this length (a roll item without SN is
+     * counted only). The length also becomes the cable's standard roll length from now on.
+     *
+     * @param  array<string>  $serials  one SN per roll, for a roll item tracked by SN
+     */
+    public function receiveRolls(Item $roll, int $count, int $length, User $actor, ?string $notes = null, array $serials = []): int
+    {
+        $this->ensureCableRoll($roll);
+
+        return DB::transaction(function () use ($roll, $count, $length, $actor, $notes, $serials) {
+            if ($length !== (int) $roll->send_ratio) {
+                $roll->update(['send_ratio' => $length]);
+            }
+            $line = fn (int $count) => trim("{$count} roll @ {$length} {$roll->sendAs->unit}".($notes ? " · {$notes}" : ''));
+            if (! $roll->tracks_serial) {
+                $this->receive($roll, $count, $actor, $line($count));
+
+                return $count;
+            }
+            $count = $this->receiveSerials($roll, array_map(fn ($sn) => ['sn' => $sn], $serials), $actor, $line(count($serials)));
+            SerialUnit::query()->where('item_id', $roll->id)
+                ->whereIn('serial_number', array_map(fn ($sn) => SerialUnit::normalizeSerial($sn), $serials))->update(['length' => $length]);
+
+            return $count;
+        });
+    }
+
+    /**
+     * Open one whole roll in the main warehouse: the roll count drops by one and its meters join the opened
+     * stock, on a roll of their own.
+     */
+    public function openRoll(Item $roll, ?SerialUnit $unit, ?int $length, User $actor, ?string $notes = null): CableRoll
+    {
+        $this->ensureCableRoll($roll);
+
+        return DB::transaction(function () use ($roll, $unit, $length, $actor, $notes) {
+            $main = Warehouse::main();
+            if ($unit) {
+                $unit = $this->unitIn($unit->serial_number, $main, 'roll', $roll);
+                $this->ensureNotRequested($unit, 'roll');
+            } elseif ($roll->tracks_serial) {
+                // A roll without SN: only from stock counted before the cable switched to SN.
+                $this->ensureLoose($main, $roll, 1, 'roll');
+            } elseif ($this->stock($main, $roll)->quantity < 1) {
+                throw ValidationException::withMessages(['roll' => "Roll utuh {$roll->code} di Gudang Utama habis"]);
+            }
+            $length = $length ?: ($unit?->length ?: (int) $roll->send_ratio);
+            $meter = $roll->sendAs;
+            $cable = $this->newRoll($roll, $length, $actor, $notes, $unit);
+            $this->move(StockMovementType::BUKA_ROLL, $roll, 1, $main, null, $actor, "Dibuka jadi roll bukaan {$cable->code} ({$length} {$meter->unit})", serial: $unit);
+            $unit?->update(['warehouse_id' => null, 'converted_to_warehouse_id' => $main->id, 'length' => $length]);
+            $this->move(StockMovementType::BUKA_ROLL, $meter, $length, null, $main, $actor, "Dari roll {$cable->code}", roll: $cable);
+
+            return $cable->refresh();
+        });
+    }
+
+    /**
+     * Cut meters for a technician: off the roll chosen (or a roll opened for it), then the other opened rolls.
+     *
+     * @param  array{unit?: ?SerialUnit, length?: ?int, notes?: ?string}|null  $open  open a whole roll first
+     */
+    public function cutCable(Item $roll, int $meters, ?CableRoll $from, ?array $open, User $technician, User $actor, ?string $notes = null, ?User $takenBy = null): StockMovement
+    {
+        $this->ensureCableRoll($roll);
+        $takenBy = $this->collector($technician, $takenBy);
+
+        return DB::transaction(function () use ($roll, $meters, $from, $open, $technician, $actor, $notes, $takenBy) {
+            if ($from && ($from->meter_item_id !== $roll->send_as_item_id || $from->is_pool)) {
+                throw ValidationException::withMessages(['source' => 'Roll yang dipilih bukan roll kabel ini']);
+            }
+            if ($open !== null) {
+                $from = $this->openRoll($roll, $open['unit'] ?? null, $open['length'] ?? null, $actor, $open['notes'] ?? null);
+            }
+            $meter = $roll->sendAs;
+            $movement = $this->move(StockMovementType::KIRIM, $meter, $meters, Warehouse::main(), Warehouse::of($technician), $actor,
+                trim('Potong kabel'.($from ? " dari roll {$from->code}" : '').($notes ? " · {$notes}" : '')), takenBy: $takenBy, roll: $from);
+            $this->notifyCollected($technician, $takenBy, $actor, "{$meters} {$meter->unit} {$meter->code} {$meter->name}");
+
+            return $movement;
+        });
+    }
+
+    /**
+     * A roll on record, named by its SN, or numbered when it has none.
+     */
+    private function newRoll(Item $roll, int $length, User $actor, ?string $notes, ?SerialUnit $unit = null): CableRoll
+    {
+        $code = $unit?->serial_number;
+        $sequence = CableRoll::query()->where('roll_item_id', $roll->id)->where('is_pool', false)->count() + 1;
+        while ($code === null || CableRoll::query()->where('code', $code)->exists()) {
+            $code = sprintf('%s-%03d', $roll->code, $sequence++);
+        }
+
+        return CableRoll::query()->create(['roll_item_id' => $roll->id, 'meter_item_id' => $roll->send_as_item_id, 'serial_unit_id' => $unit?->id, 'code' => $code,
+            'length' => $length, 'remaining' => 0, 'notes' => $notes ? mb_substr($notes, 0, 255) : null, 'opened_at' => now(), 'opened_by' => $actor->id]);
+    }
+
+    private function ensureCableRoll(Item $roll): void
+    {
+        if (! $roll->isCableRoll() || ! $roll->sendAs || $roll->sendAs->tracks_serial) {
+            throw ValidationException::withMessages(['roll' => "{$roll->code} bukan kabel roll (atur \"Kirim ke teknisi sebagai\" meter di Master Barang)"]);
+        }
     }
 
     /**

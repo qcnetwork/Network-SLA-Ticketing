@@ -3,6 +3,7 @@
  * Add the PascalCase name here when using a new data-lucide icon in a view or enum.
  */
 import {
+    Scissors,
     AlertTriangle,
     Archive,
     ArrowDown,
@@ -125,6 +126,7 @@ import {
 } from 'lucide';
 
 export default {
+    Scissors,
     AlertTriangle,
     Archive,
     ArrowDown,

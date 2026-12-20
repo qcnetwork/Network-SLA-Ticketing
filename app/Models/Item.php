@@ -71,6 +71,20 @@ class Item extends Model
         return $this->belongsTo(Item::class, 'send_as_item_id');
     }
 
+    /**
+     * Cable bought by the roll and handed out by the meter: an item that converts on send. Each roll usually
+     * carries its own SN (and length); rolls from before that are counted only.
+     */
+    public function isCableRoll(): bool
+    {
+        return $this->convertsOnSend();
+    }
+
+    public function scopeCableRolls(Builder $query): Builder
+    {
+        return $query->whereNotNull('send_as_item_id')->where('send_ratio', '>', 0);
+    }
+
     public function convertsOnSend(): bool
     {
         return $this->send_as_item_id !== null && $this->send_ratio > 0;
