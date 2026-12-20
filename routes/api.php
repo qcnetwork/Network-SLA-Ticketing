@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\CustomerController;
+use App\Http\Controllers\Api\DeviceController;
 use App\Http\Controllers\Api\IncidentController;
 use App\Http\Controllers\Api\InventoryController;
 use App\Http\Controllers\Api\ReferenceController;
@@ -18,6 +19,10 @@ Route::prefix('v1')->name('api.')->middleware('throttle:120,1')->group(function 
     Route::middleware(AuthenticateApiToken::class)->group(function () {
         Route::get('/customers', [CustomerController::class, 'index'])->name('customers.index');
         Route::get('/customers/{code}', [CustomerController::class, 'show'])->name('customers.show');
+        Route::get('/customers/{code}/devices', [DeviceController::class, 'ofCustomer'])->name('customers.devices');
+
+        Route::get('/devices', [DeviceController::class, 'index'])->name('devices.index');
+        Route::get('/devices/{serial}', [DeviceController::class, 'show'])->name('devices.show');
 
         Route::get('/tickets', [TicketController::class, 'index'])->name('tickets.index');
         Route::get('/tickets/{number}', [TicketController::class, 'show'])->name('tickets.show');

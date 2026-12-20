@@ -1,6 +1,6 @@
 # Dokumentasi API Ticketing
 
-API untuk mengambil data aplikasi Ticketing dari aplikasi lain: pelanggan, tiket gangguan & PSB, gangguan massal
+API untuk mengambil data aplikasi Ticketing dari aplikasi lain: pelanggan & SN perangkatnya, tiket gangguan & PSB, gangguan massal
 (gamas), stok gudang, dan daftar referensi.
 
 - **Base URL:** `https://ticketing.qcnetwork.net/api/v1`
@@ -59,6 +59,9 @@ Contoh dengan Postman: method `GET`, isi URL, tab **Authorization** → **Bearer
 |---|---|
 | Daftar pelanggan | `GET /customers` |
 | Satu pelanggan | `GET /customers/{id}` |
+| SN perangkat di satu pelanggan | `GET /customers/{id}/devices` |
+| Semua SN perangkat di pelanggan | `GET /devices` |
+| Pelanggan pemilik satu SN | `GET /devices/{sn}` |
 | Daftar tiket (gangguan & PSB) | `GET /tickets` |
 | Detail tiket + catatan & riwayat | `GET /tickets/{nomor}` |
 | Daftar gamas | `GET /incidents` |
@@ -100,6 +103,56 @@ Contoh dengan Postman: method `GET`, isi URL, tab **Authorization** → **Bearer
   "updated_at": "2026-12-01T10:00:00+07:00"
 }
 ```
+
+### `GET /customers/{id}/devices`
+
+Perangkat ber-SN (modem / ONT) yang terpasang di satu pelanggan, dari Gudang Pelanggan. Tambah
+`include_removed=1` untuk ikut menampilkan perangkat yang sudah dilepas (yang masih terpasang selalu di atas).
+
+```json
+{
+  "customer": { "id": "QC-0012", "name": "Rika Contoh" },
+  "data": [
+    {
+      "serial_number": "ZTEGC8A1B2C3",
+      "mac": "F4:2D:06:F5:75:7C",
+      "item": { "code": "MDM001", "name": "MODEM ZTE F670L" },
+      "customer": { "id": "QC-0012", "name": "Rika Contoh" },
+      "is_installed": true,
+      "installed_at": "2026-11-25",
+      "technician": "Dian",
+      "ticket_number": "TCK-20261125-0003",
+      "removed_at": null,
+      "removed_reason": null,
+      "updated_at": "2026-11-25T14:02:00+07:00"
+    }
+  ]
+}
+```
+
+`mac`, `item.code`, `technician`, `ticket_number` bisa `null`. Perangkat yang dilepas punya `is_installed: false`,
+`removed_at` dan `removed_reason`.
+
+### `GET /devices`
+
+Semua perangkat ber-SN di pelanggan, per halaman, dengan bentuk data yang sama seperti di atas.
+
+| Filter | Contoh | Keterangan |
+|---|---|---|
+| `q` | `q=ZTEGC8A1` | Cari SN, MAC (boleh pakai `:`), atau ID pelanggan persis |
+| `customer_id` | `customer_id=QC-0012` | Perangkat satu pelanggan |
+| `item` | `item=MDM001` | Kode barang tertentu |
+| `status` | `status=all` | `installed` (bawaan) masih terpasang, `removed` sudah dilepas, `all` semua |
+| `updated_since` | `updated_since=2026-12-01T00:00:00` | Hanya yang berubah setelah waktu ini (dipasang atau dilepas) |
+
+Untuk menyalin data SN ke aplikasi lain, tarik dengan `status=all&updated_since=...` agar perangkat yang dilepas juga
+ikut terbarui; data perangkat tidak pernah dihapus, hanya diberi `removed_at`.
+
+### `GET /devices/{sn}`
+
+Mencari pelanggan pemilik satu SN (huruf besar/kecil dan spasi tidak dibedakan). Jika SN masih terpasang, yang
+dikembalikan pelanggan tempat terpasangnya; jika sudah dilepas, pelanggan terakhir (`is_installed: false`).
+`404` bila SN tidak pernah tercatat di pelanggan mana pun.
 
 ---
 
