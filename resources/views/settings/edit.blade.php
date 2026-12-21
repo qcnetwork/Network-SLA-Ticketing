@@ -158,6 +158,47 @@
             @endif
         </section>
 
+        {{-- A backup of every modem SN in a Google Sheet of its own: one tab per shop it was bought at. --}}
+        <section class="card space-y-4 p-6">
+            <div>
+                <h2 class="flex items-center gap-2 font-semibold"><i data-lucide="file-spreadsheet" class="h-4 w-4 text-violet-600"></i>Spreadsheet Modem</h2>
+                <p class="mt-1 text-sm text-slate-500">Spreadsheet <b>terpisah</b> dari gudang: satu tab per <b>toko asal</b>, satu baris per SN modem. Barisnya ikut diperbarui saat modem dikirim ke teknisi, dipasang di pelanggan, atau diretur, jadi toko asalnya selalu kelihatan saat mau retur ke toko.</p>
+            </div>
+            <form method="POST" action="{{ route('settings.modem-sheets') }}" class="space-y-3">
+                @csrf
+                @method('PUT')
+                <div>
+                    <label class="label" for="modem_sheets_url">URL Web App (Apps Script)</label>
+                    <input id="modem_sheets_url" name="modem_sheets_url" value="{{ old('modem_sheets_url', $settings['modem_sheets_url']) }}" class="input font-mono text-sm" maxlength="255"
+                        placeholder="https://script.google.com/macros/s/.../exec">
+                    <x-field-error name="modem_sheets_url" />
+                </div>
+                @if (filled($settings['modem_sheets_secret']))
+                    <div>
+                        <span class="label">Kode rahasia (salin ke <span class="font-mono">SECRET</span> di Apps Script)</span>
+                        <input readonly value="{{ $settings['modem_sheets_secret'] }}" class="input bg-slate-50 font-mono text-xs" x-data @focus="$el.select()">
+                    </div>
+                @endif
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span class="text-xs text-slate-500">
+                        @if (filled($settings['modem_sheets_url']))
+                            {{ $modemSheetsPending ? "{$modemSheetsPending} modem belum terkirim" : 'Semua modem sudah terkirim' }}
+                        @else
+                            Panduan pemasangan: <span class="font-mono">docs/google-sheets-modem.gs</span>
+                        @endif
+                    </span>
+                    <button class="btn-primary"><i data-lucide="save" class="h-4 w-4"></i>Simpan</button>
+                </div>
+            </form>
+            @if (filled($settings['modem_sheets_url']))
+                <form method="POST" action="{{ route('settings.modem-sheets-sync') }}" data-confirm="Tes koneksi lalu kirim ulang semua SN modem ke Spreadsheet Modem?" class="flex flex-col gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
+                    @csrf
+                    <p class="text-sm text-slate-500">Tes koneksi, lalu kirim ulang semua modem. Baris yang sudah ada diperbarui, yang belum ditambahkan.</p>
+                    <button class="btn-secondary shrink-0"><i data-lucide="refresh-cw" class="h-4 w-4"></i>Tes & Kirim Semua Modem</button>
+                </form>
+            @endif
+        </section>
+
         <form method="POST" action="{{ route('settings.backup') }}" class="card space-y-4 p-6">
             @csrf
             <div>

@@ -62,8 +62,8 @@ class ItemCategoryTest extends TestCase
 
         // So it can only come in by scanning.
         $this->post('/gudang/masuk', ['item' => 'SWT001', 'quantity' => 3])->assertSessionHasErrors('item');
-        $this->post('/gudang/masuk-sn', ['item' => 'SWT001', 'serials' => [['sn' => 'SW-0001'], ['sn' => 'SW-0002']]])
-            ->assertSessionHasNoErrors()->assertSessionHas('success', '2 unit SWT001 masuk Gudang Utama');
+        $this->post('/gudang/masuk-sn', ['supplier' => 'baru', 'supplier_name' => 'Toko Uji', 'item' => 'SWT001', 'serials' => [['sn' => 'SW-0001'], ['sn' => 'SW-0002']]])
+            ->assertSessionHasNoErrors()->assertSessionHas('success', '2 unit SWT001 masuk Gudang Utama · dari Toko Uji');
 
         // Nor can it be taken off SN while units sit in the warehouse.
         $this->put("/gudang/barang/{$item->id}", ['code' => 'SWT001', 'name' => $item->name, 'unit' => 'unit', 'active' => 1])

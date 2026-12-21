@@ -26,6 +26,7 @@ use App\Http\Controllers\ServicePackageController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\StockAdjustmentController;
 use App\Http\Controllers\StockPickupController;
+use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\TicketCategoryController;
 use App\Http\Controllers\TicketController;
 use App\Http\Controllers\TicketShareController;
@@ -133,6 +134,11 @@ Route::middleware('auth')->group(function () {
         Route::get('/gudang/mitra', [PartnerController::class, 'index'])->name('partners.index');
         Route::post('/gudang/mitra', [PartnerController::class, 'store'])->name('partners.store');
         Route::put('/gudang/mitra/{partner}', [PartnerController::class, 'update'])->name('partners.update');
+        // Shops SN stock is bought at (Toko asal); each unit keeps its shop for returns.
+        Route::get('/gudang/toko', [SupplierController::class, 'index'])->name('suppliers.index');
+        Route::post('/gudang/toko', [SupplierController::class, 'store'])->name('suppliers.store');
+        Route::put('/gudang/toko/{supplier}', [SupplierController::class, 'update'])->name('suppliers.update');
+        Route::put('/gudang/unit/{serialUnit}/toko', [TrackingController::class, 'updateSupplier'])->name('tracking.unit-supplier');
         Route::post('/gudang/pemakaian/{usage}/batal', [MaterialUsageController::class, 'cancel'])->whereNumber('usage')->name('usages.cancel');
     });
     Route::middleware('menu:warehouse')->group(function () {
@@ -213,6 +219,8 @@ Route::middleware('auth')->group(function () {
         Route::post('/settings/telegram-commands', [SettingController::class, 'enableCommands'])->name('settings.commands');
         Route::put('/settings/sheets', [SettingController::class, 'updateSheets'])->name('settings.sheets');
         Route::post('/settings/sheets-sync', [SettingController::class, 'syncSheets'])->middleware('throttle:5,1')->name('settings.sheets-sync');
+        Route::put('/settings/modem-sheets', [SettingController::class, 'updateModemSheets'])->name('settings.modem-sheets');
+        Route::post('/settings/modem-sheets-sync', [SettingController::class, 'syncModemSheets'])->middleware('throttle:5,1')->name('settings.modem-sheets-sync');
         Route::post('/settings/backup', [SettingController::class, 'backup'])->middleware('throttle:5,1')->name('settings.backup');
     });
 });

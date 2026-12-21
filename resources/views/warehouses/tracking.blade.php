@@ -5,7 +5,7 @@
     $tab = fn (bool $on) => $on ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-200 bg-white text-slate-600 hover:border-indigo-300 hover:text-indigo-700';
     $number = fn (int $value) => number_format($value, 0, ',', '.');
     // Filters past the search box and the tabs; when one is on, the panel starts open.
-    $advanced = collect($filters)->only(['kategori', 'barang', 'teknisi', 'status', 'dari', 'sampai'])->filter();
+    $advanced = collect($filters)->only(['kategori', 'barang', 'teknisi', 'toko', 'status', 'dari', 'sampai'])->filter();
     $positionTabs = [
         '' => ['Semua', 'layers'],
         'idle' => ['Idle', 'package-check'],
@@ -75,6 +75,16 @@
                         <option value="{{ $holder }}">
                     @endforeach
                 </datalist>
+            </div>
+            <div>
+                <label class="label text-xs" for="toko">Toko asal</label>
+                <select id="toko" name="toko" class="input">
+                    <option value="">Semua toko</option>
+                    @foreach ($suppliers as $supplier)
+                        <option value="{{ $supplier->id }}" @selected($filters['toko'] === (string) $supplier->id)>{{ $supplier->name }}</option>
+                    @endforeach
+                    <option value="tanpa" @selected($filters['toko'] === 'tanpa')>Belum ada toko asal</option>
+                </select>
             </div>
             @if ($filters['posisi'] !== 'idle')
                 <div>

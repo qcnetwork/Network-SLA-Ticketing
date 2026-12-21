@@ -42,7 +42,7 @@ class SerialInventoryTest extends TestCase
 
     private function receive(array $serials)
     {
-        return $this->actingAs($this->warehouse)->post('/gudang/masuk-sn', ['item' => 'MDM031', 'serials' => $serials, 'notes' => 'Paket 16 Juli']);
+        return $this->actingAs($this->warehouse)->post('/gudang/masuk-sn', ['supplier' => 'baru', 'supplier_name' => 'Toko Uji', 'item' => 'MDM031', 'serials' => $serials, 'notes' => 'Paket 16 Juli']);
     }
 
     public function test_new_modems_are_scanned_in_by_sn_and_mac(): void
@@ -50,7 +50,7 @@ class SerialInventoryTest extends TestCase
         $this->receive([
             ['sn' => ' fhttc1fa89b6 ', 'mac' => '28:6D:DA:0C:D4:60'],
             ['sn' => 'FHTTC1FA89B7', 'mac' => ''],
-        ])->assertSessionHasNoErrors()->assertSessionHas('success', '2 unit MDM031 masuk Gudang Utama');
+        ])->assertSessionHasNoErrors()->assertSessionHas('success', '2 unit MDM031 masuk Gudang Utama · dari Toko Uji');
 
         $unit = SerialUnit::query()->where('serial_number', 'FHTTC1FA89B6')->sole();
         $this->assertSame('286DDA0CD460', $unit->mac);
@@ -162,8 +162,8 @@ class SerialInventoryTest extends TestCase
         $meter = Item::query()->create(['code' => 'DRC-M', 'name' => 'DROPCORE METER', 'unit' => 'meter']);
         $roll = Item::query()->create(['code' => 'DRC-R', 'name' => 'DROPCORE ROLL', 'unit' => 'roll', 'tracks_serial' => true, 'send_as_item_id' => $meter->id, 'send_ratio' => 1000]);
 
-        $this->post('/gudang/masuk-sn', ['item' => 'TNG7', 'serials' => [['sn' => 'TNG-0001'], ['sn' => 'TNG-0002']]])->assertSessionHasNoErrors();
-        $this->post('/gudang/masuk-sn', ['item' => 'DRC-R', 'serials' => [['sn' => 'ROLL-01'], ['sn' => 'ROLL-02']]])->assertSessionHasNoErrors();
+        $this->post('/gudang/masuk-sn', ['supplier' => 'baru', 'supplier_name' => 'Toko Uji', 'item' => 'TNG7', 'serials' => [['sn' => 'TNG-0001'], ['sn' => 'TNG-0002']]])->assertSessionHasNoErrors();
+        $this->post('/gudang/masuk-sn', ['supplier' => 'baru', 'supplier_name' => 'Toko Uji', 'item' => 'DRC-R', 'serials' => [['sn' => 'ROLL-01'], ['sn' => 'ROLL-02']]])->assertSessionHasNoErrors();
         $this->get('/gudang')->assertOk()->assertSee('Unit SN Idle')->assertDontSee('Kirim Perangkat');
 
         $this->post('/gudang/kirim-sn', ['technician_id' => $this->technician->id, 'serials' => [['sn' => 'TNG-0001'], ['sn' => 'ROLL-01']]])->assertSessionHasNoErrors();
@@ -206,7 +206,7 @@ class SerialInventoryTest extends TestCase
     {
         $this->receive([['sn' => 'ZTEG12345678', 'mac' => '28:6D:DA:0C:D4:61'], ['sn' => 'ZTEG56780000'], ['sn' => 'ZTEG99995678']])->assertSessionHasNoErrors();
         Item::query()->create(['code' => 'ONT001', 'name' => 'HUAWEI HG8245', 'tracks_serial' => true]);
-        $this->post('/gudang/masuk-sn', ['item' => 'ONT001', 'serials' => [['sn' => 'HWTC00005678']]])->assertSessionHasNoErrors();
+        $this->post('/gudang/masuk-sn', ['supplier' => 'baru', 'supplier_name' => 'Toko Uji', 'item' => 'ONT001', 'serials' => [['sn' => 'HWTC00005678']]])->assertSessionHasNoErrors();
         $this->post('/gudang/kirim-sn', ['technician_id' => $this->technician->id, 'serials' => [['sn' => 'ZTEG99995678']]])->assertSessionHasNoErrors();
 
         // Any item, only what is still in Gudang Utama, SNs ending with the digits first.
@@ -258,7 +258,7 @@ class SerialInventoryTest extends TestCase
 
         // New stock only comes in by SN.
         $this->post('/gudang/masuk', ['item' => 'KBL-1', 'quantity' => 1])->assertSessionHasErrors('item');
-        $this->post('/gudang/masuk-sn', ['item' => 'KBL-1', 'serials' => [['sn' => 'ROLL-NEW']]])->assertSessionHasNoErrors();
+        $this->post('/gudang/masuk-sn', ['supplier' => 'baru', 'supplier_name' => 'Toko Uji', 'item' => 'KBL-1', 'serials' => [['sn' => 'ROLL-NEW']]])->assertSessionHasNoErrors();
 
         $main = Warehouse::main();
         $own = Warehouse::of($this->technician);
@@ -289,7 +289,7 @@ class SerialInventoryTest extends TestCase
 
     public function test_only_the_warehouse_team_scans(): void
     {
-        $this->actingAs($this->technician)->post('/gudang/masuk-sn', ['item' => 'MDM031', 'serials' => [['sn' => 'X']]])->assertForbidden();
+        $this->actingAs($this->technician)->post('/gudang/masuk-sn', ['supplier' => 'baru', 'supplier_name' => 'Toko Uji', 'item' => 'MDM031', 'serials' => [['sn' => 'X']]])->assertForbidden();
         $this->getJson('/gudang/cek-sn?sn=X')->assertForbidden();
     }
 }

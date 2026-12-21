@@ -275,7 +275,10 @@
                                 <x-field-error name="length" />
                             @endif
                             <p class="text-xs text-slate-400">Panjang dicatat di tiap roll dan jadi panjang standar kabel ini. Roll dengan panjang lain disimpan terpisah.</p>
-                            <input name="notes" value="{{ $mine ? old('notes') : '' }}" maxlength="200" class="input" placeholder="Keterangan (opsional), mis. beli di toko X, nota 123">
+                            @if ($roll->tracks_serial)
+                                @include('warehouses.partials.supplier-picker', ['id' => "supplier_{$roll->id}", 'old' => $mine])
+                            @endif
+                            <input name="notes" value="{{ $mine ? old('notes') : '' }}" maxlength="200" class="input" placeholder="{{ $roll->tracks_serial ? 'Catatan batch (opsional), mis. nota 123' : 'Keterangan (opsional), mis. beli di toko X, nota 123' }}">
                             <button class="btn-success"><i data-lucide="download" class="h-4 w-4"></i>Simpan Roll Masuk</button>
                         </form>
 

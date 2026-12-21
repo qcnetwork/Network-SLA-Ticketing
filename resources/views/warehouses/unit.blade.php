@@ -32,6 +32,39 @@
                         {{ collect([$item->category?->name, $item->variant, $item->brand])->filter()->map(fn ($part) => ' · '.$part)->implode('') }}
                     </dd>
                 </div>
+                {{-- Where it was bought: kept for good, so a faulty unit goes back to the right shop. --}}
+                <div x-data="{ edit: @js($errors->has('supplier') || $errors->has('supplier_name')) }">
+                    <dt class="flex items-center justify-between text-xs text-slate-500">
+                        Toko asal
+                        <button type="button" x-show="! edit" @click="edit = true" class="font-semibold text-indigo-700 hover:underline">{{ $unit->supplier ? 'Ubah' : 'Isi' }}</button>
+                    </dt>
+                    <dd x-show="! edit">
+                        @if ($unit->supplier)
+                            <a href="{{ route('tracking.index', ['toko' => $unit->supplier_id]) }}" class="inline-flex items-center gap-1 font-medium text-violet-700 hover:underline"><i data-lucide="store" class="h-3.5 w-3.5"></i>{{ $unit->supplier->name }}</a>
+                            @if ($unit->supplier->phone)
+                                <span class="text-xs text-slate-500">· {{ $unit->supplier->phone }}</span>
+                            @endif
+                        @else
+                            <span class="text-slate-400">Belum dicatat</span>
+                        @endif
+                        @if ($unit->purchase_note)
+                            <span class="block text-xs text-slate-500">{{ $unit->purchase_note }}</span>
+                        @endif
+                        @if ($unit->received_at && ! $unit->imported_at)
+                            <span class="block text-xs text-slate-400">Masuk {{ $unit->received_at->format('d/m/Y') }}</span>
+                        @endif
+                    </dd>
+                    <form x-show="edit" x-cloak method="POST" action="{{ route('tracking.unit-supplier', $unit) }}" class="mt-1 space-y-2 rounded-lg border border-indigo-200 p-2">
+                        @csrf
+                        @method('PUT')
+                        @include('warehouses.partials.supplier-picker', ['label' => 'Toko', 'id' => 'unit_supplier', 'selected' => $unit->supplier_id, 'hint' => false, 'old' => $errors->has('supplier') || $errors->has('supplier_name')])
+                        <input name="purchase_note" value="{{ old('purchase_note', $unit->purchase_note) }}" class="input text-sm" maxlength="255" placeholder="Catatan batch (opsional), mis. nota 0123">
+                        <div class="flex justify-end gap-2">
+                            <button type="button" @click="edit = false" class="btn-secondary px-2 py-1 text-xs">Batal</button>
+                            <button class="btn-primary px-2 py-1 text-xs"><i data-lucide="save" class="h-3 w-3"></i>Simpan</button>
+                        </div>
+                    </form>
+                </div>
                 <div>
                     <dt class="text-xs text-slate-500">Posisi sekarang</dt>
                     <dd>

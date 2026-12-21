@@ -23,6 +23,7 @@ use App\Models\SerialUnit;
 use App\Models\Stock;
 use App\Models\StockAdjustment;
 use App\Models\StockMovement;
+use App\Models\Supplier;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Models\Warehouse;
@@ -135,7 +136,7 @@ class InventoryService
      *
      * @param  array<array{sn?: ?string, mac?: ?string}>  $scans
      */
-    public function receiveSerials(Item $item, array $scans, User $actor, ?string $notes = null): int
+    public function receiveSerials(Item $item, array $scans, User $actor, ?string $notes = null, ?Supplier $supplier = null): int
     {
         if (! $item->tracks_serial) {
             throw ValidationException::withMessages(['item' => "{$item->code} tidak memakai SN, isi jumlahnya saja"]);
@@ -156,7 +157,7 @@ class InventoryService
             throw ValidationException::withMessages(['serials' => "SN {$twice} discan dua kali"]);
         }
 
-        return DB::transaction(function () use ($item, $units, $actor, $notes) {
+        return DB::transaction(function () use ($item, $units, $actor, $notes, $supplier) {
             $known = SerialUnit::query()->whereIn('serial_number', $units->pluck('sn'))->with('item')->first();
             if ($known) {
                 throw ValidationException::withMessages(['serials' => "SN {$known->serial_number} sudah terdaftar ({$known->item->code})"]);
@@ -168,6 +169,10 @@ class InventoryService
                     'serial_number' => $unit['sn'],
                     'mac' => SerialUnit::normalizeMac($unit['mac_raw']),
                     'warehouse_id' => $main->id,
+                    // Kept for good, even once installed, so a faulty unit goes back to the shop it came from.
+                    'supplier_id' => $supplier?->id,
+                    'purchase_note' => $notes !== null ? mb_substr($notes, 0, 255) : null,
+                    'received_at' => today(),
                 ]);
                 $this->move(StockMovementType::MASUK, $item, 1, null, $main, $actor, $notes, serial: $serial);
             }
@@ -1121,11 +1126,11 @@ class InventoryService
      *
      * @param  array<string>  $serials  one SN per roll, for a roll item tracked by SN
      */
-    public function receiveRolls(Item $roll, int $count, int $length, User $actor, ?string $notes = null, array $serials = []): int
+    public function receiveRolls(Item $roll, int $count, int $length, User $actor, ?string $notes = null, array $serials = [], ?Supplier $supplier = null): int
     {
         $this->ensureCableRoll($roll);
 
-        return DB::transaction(function () use ($roll, $count, $length, $actor, $notes, $serials) {
+        return DB::transaction(function () use ($roll, $count, $length, $actor, $notes, $serials, $supplier) {
             if ($length !== (int) $roll->send_ratio) {
                 $roll->update(['send_ratio' => $length]);
             }
@@ -1135,7 +1140,7 @@ class InventoryService
 
                 return $count;
             }
-            $count = $this->receiveSerials($roll, array_map(fn ($sn) => ['sn' => $sn], $serials), $actor, $line(count($serials)));
+            $count = $this->receiveSerials($roll, array_map(fn ($sn) => ['sn' => $sn], $serials), $actor, $line(count($serials)), $supplier);
             SerialUnit::query()->where('item_id', $roll->id)
                 ->whereIn('serial_number', array_map(fn ($sn) => SerialUnit::normalizeSerial($sn), $serials))->update(['length' => $length]);
 

@@ -33,6 +33,9 @@ class Setting extends Model
         // Google Sheet mirror of the warehouse: the Apps Script web app URL and the secret it checks.
         'sheets_url' => '',
         'sheets_secret' => '',
+        // The modem spreadsheet: a Google Sheet of its own, one tab per shop, one row per modem SN.
+        'modem_sheets_url' => '',
+        'modem_sheets_secret' => '',
     ];
 
     /**

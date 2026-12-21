@@ -338,7 +338,7 @@ class RemovedDeviceTest extends TestCase
     public function test_a_broken_sn_unit_in_stock_is_parked_then_repaired_or_thrown_away(): void
     {
         $modem = Item::query()->create(['code' => 'MDM001', 'name' => 'ONT ZTE F609', 'tracks_serial' => true]);
-        $this->actingAs($this->warehouse)->post('/gudang/masuk-sn', ['item' => 'MDM001', 'serials' => [['sn' => 'ZTE-A'], ['sn' => 'ZTE-B']]])->assertSessionHasNoErrors();
+        $this->actingAs($this->warehouse)->post('/gudang/masuk-sn', ['supplier' => 'baru', 'supplier_name' => 'Toko Uji', 'item' => 'MDM001', 'serials' => [['sn' => 'ZTE-A'], ['sn' => 'ZTE-B']]])->assertSessionHasNoErrors();
         $this->post('/gudang/kirim-sn', ['technician_id' => $this->technician->id, 'serials' => [['sn' => 'ZTE-B']]])->assertSessionHasNoErrors();
         $main = Warehouse::main();
         $crew = Warehouse::of($this->technician);

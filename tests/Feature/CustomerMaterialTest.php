@@ -39,7 +39,7 @@ class CustomerMaterialTest extends TestCase
         Item::query()->create(['code' => 'KBL001', 'name' => 'KABEL FO 1 CORE', 'unit' => 'meter']);
 
         // Gudang Utama → Dian: the modem by SN, the cable by quantity.
-        $this->actingAs($this->warehouse)->post('/gudang/masuk-sn', ['item' => 'MDM001', 'serials' => [['sn' => 'ZTE-A', 'mac' => 'F42D06F5757C'], ['sn' => 'ZTE-B']]])->assertSessionHasNoErrors();
+        $this->actingAs($this->warehouse)->post('/gudang/masuk-sn', ['supplier' => 'baru', 'supplier_name' => 'Toko Uji', 'item' => 'MDM001', 'serials' => [['sn' => 'ZTE-A', 'mac' => 'F42D06F5757C'], ['sn' => 'ZTE-B']]])->assertSessionHasNoErrors();
         $this->post('/gudang/masuk', ['item' => 'KBL001', 'quantity' => 500])->assertSessionHasNoErrors();
         $this->post('/gudang/kirim-sn', ['technician_id' => $this->technician->id, 'serials' => [['sn' => 'ZTE-A'], ['sn' => 'ZTE-B']]])->assertSessionHasNoErrors();
         $this->post('/gudang/kirim', ['item' => 'KBL001', 'quantity' => 200, 'technician_id' => $this->technician->id])->assertSessionHasNoErrors();

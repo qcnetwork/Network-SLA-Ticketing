@@ -12,6 +12,7 @@
         ['Alat Cabutan', 'removed-devices.index', 'unplug', ['removed-devices.*']],
         ['Penjualan', 'sales.index', 'receipt', ['sales.*']],
         ['Mitra', 'partners.index', 'handshake', ['partners.*']],
+        ['Toko Asal', 'suppliers.index', 'store', ['suppliers.*']],
         ['Master Barang', 'items.index', 'boxes', ['items.*']],
     ];
     // Manual stock correction is for the warehouse team and supervisors only, whatever menus are granted.

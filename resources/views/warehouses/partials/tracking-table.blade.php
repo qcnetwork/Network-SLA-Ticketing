@@ -41,6 +41,9 @@
                     <td class="px-4 py-2.5">
                         <span class="block text-slate-800">{{ $unit->item->name }}</span>
                         <span class="text-xs text-slate-500"><span class="font-mono">{{ $unit->item->code }}</span>{{ $unit->item->brand ? ' · '.$unit->item->brand : '' }}</span>
+                        @if ($unit->supplier)
+                            <span class="block text-xs text-violet-700" title="Toko asal"><i data-lucide="store" class="inline h-3 w-3"></i> {{ $unit->supplier->name }}</span>
+                        @endif
                     </td>
                     <td class="max-w-xs px-4 py-2.5">
                         @if ($idle)

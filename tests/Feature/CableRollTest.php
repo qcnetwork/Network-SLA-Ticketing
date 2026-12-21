@@ -56,7 +56,7 @@ class CableRollTest extends TestCase
 
     private function receive(array $serials, int $length = 1000)
     {
-        return $this->post('/gudang/kabel/masuk', ['roll' => $this->roll->id, 'serials' => implode("\n", $serials), 'length' => $length]);
+        return $this->post('/gudang/kabel/masuk', ['supplier' => 'baru', 'supplier_name' => 'Toko Uji', 'roll' => $this->roll->id, 'serials' => implode("\n", $serials), 'length' => $length]);
     }
 
     private function unit(string $sn): SerialUnit
@@ -147,7 +147,7 @@ class CableRollTest extends TestCase
     {
         $this->receive(['ROLL-X', 'ROLL-Y'], 750)->assertSessionHasNoErrors();
         Item::query()->create(['code' => 'MDM001', 'name' => 'ONT', 'tracks_serial' => true]);
-        $this->post('/gudang/masuk-sn', ['item' => 'MDM001', 'serials' => [['sn' => 'ONT-1']]])->assertSessionHasNoErrors();
+        $this->post('/gudang/masuk-sn', ['supplier' => 'baru', 'supplier_name' => 'Toko Uji', 'item' => 'MDM001', 'serials' => [['sn' => 'ONT-1']]])->assertSessionHasNoErrors();
         $send = fn (string $serials) => $this->post('/gudang/kabel/kirim', ['roll' => $this->roll->id, 'serials' => $serials, 'technician_id' => $this->technician->id]);
 
         $send("ROLL-X\nONT-1")->assertSessionHasErrors('serials');

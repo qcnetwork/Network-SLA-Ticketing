@@ -33,7 +33,7 @@ class TrackingExport extends StringValueBinder implements FromArray, ShouldAutoS
 
     public function array(): array
     {
-        $rows = [['SN', 'MAC', 'Kode Barang', 'Nama Barang', 'Jenis', 'Merk', 'Status', 'Tujuan', 'Dipasang di / Posisi', 'Teknisi / Pemegang', 'Tanggal Ambil', 'Idle Sejak', 'Lama Idle (hari)', 'Status Pemasangan', 'Alat Diganti', 'Keterangan', 'Tiket']];
+        $rows = [['SN', 'MAC', 'Kode Barang', 'Nama Barang', 'Jenis', 'Merk', 'Status', 'Tujuan', 'Dipasang di / Posisi', 'Teknisi / Pemegang', 'Tanggal Ambil', 'Idle Sejak', 'Lama Idle (hari)', 'Status Pemasangan', 'Alat Diganti', 'Keterangan', 'Tiket', 'Toko Asal', 'Catatan Batch']];
         foreach ($this->units as $unit) {
             $idle = $unit->warehouse_id !== null;
             $rows[] = [
@@ -54,6 +54,8 @@ class TrackingExport extends StringValueBinder implements FromArray, ShouldAutoS
                 $idle ? '' : ($unit->replaced_device ?? ''),
                 collect([$unit->condition && $unit->destination() === 'retur' ? $unit->condition : null, $unit->notes])->filter()->implode(' · '),
                 $unit->ticket?->ticket_number ?? '',
+                $unit->supplier?->name ?? '',
+                $unit->purchase_note ?? '',
             ];
         }
 

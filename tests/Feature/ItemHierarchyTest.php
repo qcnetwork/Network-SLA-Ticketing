@@ -76,7 +76,7 @@ class ItemHierarchyTest extends TestCase
         $model('MDM104', null, null);
         $this->actingAs($this->warehouse);
         foreach (['MDM101' => ['A1', 'A2'], 'MDM102' => ['B1'], 'MDM103' => ['C1'], 'MDM104' => ['D1']] as $code => $serials) {
-            $this->post('/gudang/masuk-sn', ['item' => $code, 'serials' => array_map(fn ($sn) => ['sn' => $sn], $serials)])->assertSessionHasNoErrors();
+            $this->post('/gudang/masuk-sn', ['supplier' => 'baru', 'supplier_name' => 'Toko Uji', 'item' => $code, 'serials' => array_map(fn ($sn) => ['sn' => $sn], $serials)])->assertSessionHasNoErrors();
         }
         $main = Warehouse::main();
         $page = "/gudang/{$main->id}/stok/{$this->modems->id}";

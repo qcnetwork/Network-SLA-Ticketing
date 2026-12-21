@@ -86,6 +86,23 @@ class ItemCategory extends Model
     }
 
     /**
+     * The categories whose units go on the modem sheet: those named for modems or ONTs ("Modem / ONT").
+     *
+     * @return list<int>
+     */
+    public static function modemIds(): array
+    {
+        return static::query()->get(['id', 'name'])
+            ->filter(fn (self $category) => self::isModemName($category->name))
+            ->modelKeys();
+    }
+
+    public static function isModemName(?string $name): bool
+    {
+        return (bool) preg_match('/\b(MODEM|ONT|ONU)\b/i', (string) $name);
+    }
+
+    /**
      * The default category an item most likely belongs to, from its code and name.
      */
     public static function guessName(?string $code, ?string $name): ?string

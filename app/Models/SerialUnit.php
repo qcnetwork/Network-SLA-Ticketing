@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\StockMovementType;
+use App\Services\ModemSheetSync;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -31,7 +32,18 @@ class SerialUnit extends Model
 
     protected function casts(): array
     {
-        return ['received_at' => 'date', 'taken_at' => 'date', 'imported_at' => 'datetime'];
+        return ['received_at' => 'date', 'taken_at' => 'date', 'imported_at' => 'datetime', 'modem_sheet_synced_at' => 'datetime'];
+    }
+
+    protected static function booted(): void
+    {
+        // Any change to a unit (moved, installed, its SN or shop corrected) makes its modem sheet row out of date.
+        static::saving(function (self $unit) {
+            if (! $unit->exists || array_diff(array_keys($unit->getDirty()), ['modem_sheet_synced_at', 'updated_at']) !== []) {
+                $unit->modem_sheet_synced_at = null;
+            }
+        });
+        static::saved(fn () => app(ModemSheetSync::class)->queue());
     }
 
     public function item(): BelongsTo
@@ -42,6 +54,12 @@ class SerialUnit extends Model
     public function warehouse(): BelongsTo
     {
         return $this->belongsTo(Warehouse::class);
+    }
+
+    /** The shop it was bought at (Toko asal); null for units registered before shops were recorded. */
+    public function supplier(): BelongsTo
+    {
+        return $this->belongsTo(Supplier::class);
     }
 
     public function convertedTo(): BelongsTo

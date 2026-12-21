@@ -33,7 +33,7 @@ class TrackingTest extends TestCase
             'code' => 'MDM049', 'name' => 'MODEM FIBERHOME HG6145D2', 'tracks_serial' => true, 'scans_mac' => true,
             'item_category_id' => ItemCategory::query()->where('name', 'Modem / ONT')->value('id'), 'variant' => 'ONT GPON', 'brand' => 'Fiberhome',
         ]);
-        $this->actingAs($this->warehouse)->post('/gudang/masuk-sn', ['item' => 'MDM049', 'serials' => [
+        $this->actingAs($this->warehouse)->post('/gudang/masuk-sn', ['supplier' => 'baru', 'supplier_name' => 'Toko Uji', 'item' => 'MDM049', 'serials' => [
             ['sn' => 'FH-IN-STOCK'], ['sn' => 'FH-USED', 'mac' => '28:6D:DA:0C:D4:60'], ['sn' => 'FH-SOLD'],
         ]])->assertSessionHasNoErrors();
     }

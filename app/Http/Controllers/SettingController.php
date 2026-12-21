@@ -8,6 +8,7 @@ use App\Models\ServicePackage;
 use App\Models\Setting;
 use App\Models\TicketCategory;
 use App\Services\DatabaseBackup;
+use App\Services\ModemSheetSync;
 use App\Services\SheetSync;
 use App\Services\TelegramService;
 use App\Services\TelegramTicketList;
@@ -31,6 +32,7 @@ class SettingController extends Controller
             'repairActionCount' => RepairAction::query()->where('active', true)->count(),
             'backupFormats' => DatabaseBackup::formats(),
             'sheetsPending' => app(SheetSync::class)->pendingCount(),
+            'modemSheetsPending' => app(ModemSheetSync::class)->pendingCount(),
         ]);
     }
 
@@ -69,6 +71,49 @@ class SettingController extends Controller
 
         return $left
             ? redirect()->route('settings.edit')->withErrors(['sheets_url' => "{$message}, tapi {$left} mutasi belum terkirim. Dicoba lagi otomatis; cek log bila terus gagal."])
+            : redirect()->route('settings.edit')->with('success', "{$message}.");
+    }
+
+    /**
+     * Point the modem spreadsheet (separate from the warehouse one) at its Apps Script web app, as updateSheets.
+     */
+    public function updateModemSheets(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'modem_sheets_url' => ['nullable', 'string', 'max:255', 'regex:#^https://script\.google\.com/macros/s/[A-Za-z0-9_-]+/exec$#'],
+        ], ['modem_sheets_url.regex' => 'Gunakan URL Web App dari Apps Script, contoh: https://script.google.com/macros/s/AKfy.../exec']);
+        if (filled($data['modem_sheets_url'] ?? null) && $data['modem_sheets_url'] === Setting::read('sheets_url')) {
+            return back()->withErrors(['modem_sheets_url' => 'Ini URL Spreadsheet Gudang. Spreadsheet Modem harus spreadsheet terpisah dengan Apps Script sendiri.'])->withInput();
+        }
+
+        Setting::write([
+            'modem_sheets_url' => (string) ($data['modem_sheets_url'] ?? ''),
+            'modem_sheets_secret' => Setting::read('modem_sheets_secret') ?: Str::random(40),
+        ]);
+
+        return redirect()->route('settings.edit')->with('success', filled($data['modem_sheets_url'] ?? null)
+            ? 'URL Spreadsheet Modem disimpan. Salin kode rahasia ke Apps Script, lalu klik Tes & Kirim Semua Modem.'
+            : 'Sinkron Spreadsheet Modem dimatikan');
+    }
+
+    /**
+     * Test the modem sheet, then send every modem again: the sheet updates rows it has and adds the rest.
+     */
+    public function syncModemSheets(ModemSheetSync $sync): RedirectResponse
+    {
+        try {
+            $sync->ping();
+        } catch (\Throwable $e) {
+            return redirect()->route('settings.edit')->withErrors(['modem_sheets_url' => $e->getMessage()]);
+        }
+        $sync->resendAll();
+        $sent = $sync->push();
+        $left = $sync->pendingCount();
+
+        $message = "Spreadsheet Modem tersambung, {$sent} modem terkirim";
+
+        return $left
+            ? redirect()->route('settings.edit')->withErrors(['modem_sheets_url' => "{$message}, tapi {$left} belum. Dicoba lagi otomatis; cek log bila terus gagal."])
             : redirect()->route('settings.edit')->with('success', "{$message}.");
     }
 

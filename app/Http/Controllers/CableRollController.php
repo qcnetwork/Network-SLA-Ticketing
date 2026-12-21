@@ -9,6 +9,7 @@ use App\Models\Item;
 use App\Models\ItemCategory;
 use App\Models\SerialUnit;
 use App\Models\Stock;
+use App\Models\Supplier;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Services\InventoryService;
@@ -49,6 +50,7 @@ class CableRollController extends Controller
             'types' => $types,
             'technicians' => User::stockHolders()->get(),
             'categories' => ItemCategory::query()->ordered()->get(['id', 'name']),
+            'suppliers' => Supplier::query()->active()->orderBy('name')->get(['id', 'name']),
         ]);
     }
 
@@ -71,15 +73,19 @@ class CableRollController extends Controller
     public function receive(Request $request): RedirectResponse
     {
         $roll = $this->roll((int) $request->input('roll'));
+        // A roll with its own SN keeps the shop it was bought at, like any SN unit.
+        [$supplierRules, $supplierMessages] = $roll->tracks_serial ? Supplier::rules() : [[], []];
         $data = $request->validate([
             'count' => [$roll->tracks_serial ? 'nullable' : 'required', 'integer', 'min:1', 'max:10000'],
             'serials' => [$roll->tracks_serial ? 'required' : 'nullable', 'string', 'max:20000'],
             'length' => ['required', 'integer', 'min:1', 'max:100000'],
             'notes' => ['nullable', 'string', 'max:200'],
-        ], ['serials.required' => 'Scan SN tiap roll, satu per baris'], ['count' => 'jumlah roll', 'length' => 'panjang per roll']);
+            ...$supplierRules,
+        ], ['serials.required' => 'Scan SN tiap roll, satu per baris', ...$supplierMessages], ['count' => 'jumlah roll', 'length' => 'panjang per roll']);
         // One SN per line (a scanner ends each with Enter), commas also accepted.
         $serials = array_values(array_filter(array_map('trim', preg_split('/[\r\n,;]+/', (string) ($data['serials'] ?? '')))));
-        $count = $this->inventory->receiveRolls($roll, (int) ($data['count'] ?? 0), $data['length'], $request->user(), $data['notes'] ?? null, $serials);
+        $supplier = $roll->tracks_serial ? Supplier::picked($data) : null;
+        $count = $this->inventory->receiveRolls($roll, (int) ($data['count'] ?? 0), $data['length'], $request->user(), $data['notes'] ?? null, $serials, $supplier);
 
         return back()->with('success', "{$count} roll {$roll->name} masuk Gudang Utama ({$data['length']} {$roll->sendAs->unit} per roll)");
     }

@@ -10,9 +10,11 @@ use App\Models\ItemCategory;
 use App\Models\RemovedDevice;
 use App\Models\SerialUnit;
 use App\Models\StockMovement;
+use App\Models\Supplier;
 use App\Models\User;
 use App\Models\Warehouse;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\View\View;
@@ -35,7 +37,7 @@ class TrackingController extends Controller
     /** Where an idle unit sits. */
     public const HOLDS = ['utama' => 'Gudang Utama', 'teknisi' => 'Dipegang teknisi / HD'];
 
-    private const RELATIONS = ['item.category', 'item.sendAs', 'ticket', 'usage', 'sale', 'convertedTo', 'warehouse.user'];
+    private const RELATIONS = ['item.category', 'item.sendAs', 'ticket', 'usage', 'sale', 'convertedTo', 'warehouse.user', 'supplier'];
 
     public function index(Request $request): View
     {
@@ -63,6 +65,7 @@ class TrackingController extends Controller
                 ->merge(User::query()->whereIn('id', Warehouse::query()->technicians()->whereHas('serialUnits')->select('user_id'))->pluck('name'))
                 ->unique(fn (string $name) => mb_strtoupper($name))->sort(SORT_NATURAL | SORT_FLAG_CASE)->values(),
             'statuses' => self::STATUSES,
+            'suppliers' => Supplier::query()->orderBy('name')->get(['id', 'name']),
         ]);
     }
 
@@ -113,11 +116,25 @@ class TrackingController extends Controller
         return view('warehouses.unit', ['unit' => $unit, 'journey' => $journey, 'sheet' => $sheet, 'moves' => $moves, 'idleSince' => $idle?->idleSince(), 'idleDays' => $idle?->idleDays(),
             // Parked broken at the warehouse, waiting for a repair or to be thrown away.
             'parked' => $unit->warehouse_id ? null : RemovedDevice::query()->where('serial_unit_id', $unit->id)->where('status', RemovedDeviceStatus::RUSAK)->latest('id')->first(),
-            'canMarkBroken' => request()->user()->hasRole(Role::GUDANG, Role::SPV)]);
+            'canMarkBroken' => request()->user()->hasRole(Role::GUDANG, Role::SPV),
+            'suppliers' => Supplier::query()->active()->orderBy('name')->get(['id', 'name'])]);
     }
 
     /**
-     * @return array{q: string, posisi: string, tujuan: string, gudang: string, kategori: string, barang: string, status: string, teknisi: string, dari: ?string, sampai: ?string, urut: string}
+     * Correct the shop a unit was bought at, or record it for a unit registered before shops were.
+     */
+    public function updateSupplier(Request $request, SerialUnit $serialUnit): RedirectResponse
+    {
+        [$rules, $messages] = Supplier::rules();
+        $data = $request->validate($rules + ['purchase_note' => ['nullable', 'string', 'max:255']], $messages);
+        $supplier = Supplier::picked($data);
+        $serialUnit->update(['supplier_id' => $supplier->id, 'purchase_note' => $data['purchase_note'] ?? null]);
+
+        return back()->with('success', "Toko asal SN {$serialUnit->serial_number}: {$supplier->name}");
+    }
+
+    /**
+     * @return array{q: string, posisi: string, tujuan: string, gudang: string, kategori: string, barang: string, status: string, teknisi: string, toko: string, dari: ?string, sampai: ?string, urut: string}
      */
     private function filters(Request $request): array
     {
@@ -137,6 +154,8 @@ class TrackingController extends Controller
             'barang' => strtoupper(trim((string) $request->query('barang', ''))),
             'status' => $pick('status', self::STATUSES),
             'teknisi' => trim((string) $request->query('teknisi', '')),
+            // A shop's id, or "tanpa" for units registered before shops were recorded.
+            'toko' => ctype_digit((string) $request->query('toko')) || $request->query('toko') === 'tanpa' ? (string) $request->query('toko') : '',
             'dari' => $date('dari'),
             'sampai' => $date('sampai'),
             // Idle units list longest-waiting first by default, everything else newest first.
@@ -163,6 +182,8 @@ class TrackingController extends Controller
             ->when(($filters['kategori'] ?? '') !== '', fn (Builder $query) => $query->whereHas('item', fn ($item) => $item->where('item_category_id', (int) $filters['kategori'])))
             ->when(($filters['barang'] ?? '') !== '', fn (Builder $query) => $query->whereHas('item', fn ($item) => $item->where('code', $filters['barang'])))
             ->when(isset($filters['items']), fn (Builder $query) => $query->whereIn('item_id', $filters['items']))
+            ->when(($filters['toko'] ?? '') !== '', fn (Builder $query) => $filters['toko'] === 'tanpa'
+                ? $query->whereNull('supplier_id') : $query->where('supplier_id', (int) $filters['toko']))
             ->when(($filters['status'] ?? '') !== '', fn (Builder $query) => $query->where('install_status', 'like', '%'.$filters['status'].'%'))
             // A used unit by who took it, an idle one by whose warehouse it sits in.
             ->when($holder !== '', fn (Builder $query) => $query->where(fn (Builder $w) => $w
@@ -178,6 +199,8 @@ class TrackingController extends Controller
                     ->orWhere('installed_to', 'like', "%{$q}%")
                     ->orWhere('holder_name', 'like', "%{$q}%")
                     ->orWhere('condition', 'like', "%{$q}%")
+                    ->orWhere('purchase_note', 'like', "%{$q}%")
+                    ->orWhereHas('supplier', fn ($supplier) => $supplier->where('name', 'like', "%{$q}%"))
                     ->orWhereHas('warehouse', fn ($warehouse) => $warehouse->where('name', 'like', "%{$q}%"))
                     ->orWhereHas('ticket', fn ($t) => $t->where('customer_name', 'like', "%{$q}%")->orWhere('ticket_number', 'like', "%{$q}%")));
             });

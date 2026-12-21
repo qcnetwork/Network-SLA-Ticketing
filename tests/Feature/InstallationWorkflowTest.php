@@ -189,7 +189,7 @@ class InstallationWorkflowTest extends TestCase
         // The crew carries a modem with an SN.
         $warehouse = $this->userWithRole(Role::GUDANG);
         Item::query()->create(['code' => 'MDM049', 'name' => 'MODEM FIBERHOME HG6145D2', 'tracks_serial' => true, 'scans_mac' => true]);
-        $this->actingAs($warehouse)->post('/gudang/masuk-sn', ['item' => 'MDM049', 'serials' => [['sn' => 'FHTTC1FA89B6', 'mac' => '28:6D:DA:0C:D4:60']]])->assertSessionHasNoErrors();
+        $this->actingAs($warehouse)->post('/gudang/masuk-sn', ['supplier' => 'baru', 'supplier_name' => 'Toko Uji', 'item' => 'MDM049', 'serials' => [['sn' => 'FHTTC1FA89B6', 'mac' => '28:6D:DA:0C:D4:60']]])->assertSessionHasNoErrors();
         $this->post('/gudang/kirim-sn', ['technician_id' => $this->technician->id, 'serials' => [['sn' => 'FHTTC1FA89B6']]])->assertSessionHasNoErrors();
 
         $ticket = $this->order();

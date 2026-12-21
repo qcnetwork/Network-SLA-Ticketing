@@ -14,6 +14,7 @@ use App\Models\RemovedDevice;
 use App\Models\SerialUnit;
 use App\Models\Stock;
 use App\Models\StockMovement;
+use App\Models\Supplier;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Models\Warehouse;
@@ -50,6 +51,8 @@ class WarehouseController extends Controller
                 ->withSum('stocks', 'quantity')->withCount(['stocks' => fn (Builder $q) => $q->where('quantity', '>', 0), 'serialUnits'])
                 ->orderByDesc('stocks_sum_quantity')->orderBy('name')->get(),
             'technicians' => User::stockHolders()->get(),
+            // Shops an SN batch can be bought at, for the receive form.
+            'suppliers' => Supplier::query()->active()->orderBy('name')->get(['id', 'name']),
             // Every active item with what the main warehouse holds, for the receive and send forms.
             'catalog' => $this->catalog(Item::query()->where('active', true)->addSelect(['held' => $this->heldIn($main)])->get(), $main),
             'lowStock' => Item::query()->where('active', true)->where('min_stock', '>', 0)->with('category')
@@ -192,7 +195,7 @@ class WarehouseController extends Controller
             // Units of these models that already left stock, for the "terpakai" view and the counts beside each model.
             'usedUnits' => $used && $level === 'model'
                 ? app(TrackingController::class)->query(['items' => $itemIds->all()])
-                    ->with(['item.category', 'item.sendAs', 'ticket', 'usage', 'sale', 'convertedTo', 'warehouse'])
+                    ->with(['item.category', 'item.sendAs', 'ticket', 'usage', 'sale', 'convertedTo', 'warehouse', 'supplier'])
                     ->orderByDesc('taken_at')->orderByDesc('id')->paginate(50)->withQueryString()
                 : null,
             'usedCounts' => ! $used && $level === 'model' && $warehouse->isMain() && $canManage
@@ -204,17 +207,20 @@ class WarehouseController extends Controller
 
     public function receiveSerials(Request $request): RedirectResponse
     {
+        [$supplierRules, $supplierMessages] = Supplier::rules();
         $data = $request->validate([
             'item' => ['required', 'string', 'max:200'],
             'serials' => ['required', 'array', 'max:500'],
             'serials.*.sn' => ['nullable', 'string', 'max:100'],
             'serials.*.mac' => ['nullable', 'string', 'max:30'],
             'notes' => ['nullable', 'string', 'max:255'],
-        ], ['serials.required' => 'Scan minimal satu SN'], ['item' => 'barang']);
+            ...$supplierRules,
+        ], ['serials.required' => 'Scan minimal satu SN', ...$supplierMessages], ['item' => 'barang']);
         $item = $this->inventory->findItem($data['item'], 'item');
-        $count = $this->inventory->receiveSerials($item, $data['serials'], $request->user(), $data['notes'] ?? null);
+        $supplier = Supplier::picked($data);
+        $count = $this->inventory->receiveSerials($item, $data['serials'], $request->user(), $data['notes'] ?? null, $supplier);
 
-        return back()->with('success', "{$count} unit {$item->code} masuk Gudang Utama");
+        return back()->with('success', "{$count} unit {$item->code} masuk Gudang Utama · dari {$supplier->name}");
     }
 
     public function sendSerials(Request $request): RedirectResponse

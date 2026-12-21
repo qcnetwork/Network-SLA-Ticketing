@@ -151,9 +151,15 @@
                                 </div>
                             </div>
 
+                            <div x-show="item && isSerial" x-cloak>
+                                @include('warehouses.partials.supplier-picker', ['label' => '3. Toko asal', 'requiredWhen' => 'item && isSerial', 'old' => old('_tab') === 'masuk'])
+                            </div>
+
                             <div x-show="item" x-cloak>
-                                <label class="label" for="receive_notes">Keterangan <span class="font-normal text-slate-400">(opsional)</span></label>
-                                <input id="receive_notes" name="notes" class="input" maxlength="255" placeholder="mis. PAKET 19 AGUSTUS dari PT X">
+                                <label class="label" for="receive_notes"><span x-text="isSerial ? 'Catatan batch' : 'Keterangan'"></span> <span class="font-normal text-slate-400">(opsional)</span></label>
+                                <input id="receive_notes" name="notes" class="input" maxlength="255" value="{{ old('_tab') === 'masuk' ? old('notes') : '' }}"
+                                    :placeholder="isSerial ? 'mis. Nota 0123, beli 21 Des, garansi 1 tahun' : 'mis. PAKET 19 AGUSTUS dari PT X'">
+                                <p x-show="isSerial" x-cloak class="mt-1 text-xs text-slate-500">Ikut tersimpan di tiap SN, bersama toko asalnya.</p>
                             </div>
                             <button class="btn-success w-full" :disabled="! item"><i data-lucide="download" class="h-4 w-4"></i>Simpan Barang Masuk</button>
                         </form>

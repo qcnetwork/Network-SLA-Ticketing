@@ -16,6 +16,8 @@ Schedule::command('tickets:telegram-list')->dailyAt('00:01');
 Schedule::command('db:backup')->dailyAt('23:30')->withoutOverlapping();
 // Catches up stock movements the Google Sheet missed while it or the internet was down.
 Schedule::command('inventory:sync-sheet')->everyFiveMinutes()->withoutOverlapping();
+// The same for the modem spreadsheet (one row per modem SN, a tab per shop).
+Schedule::command('inventory:sync-modem-sheet')->everyFiveMinutes()->withoutOverlapping();
 // Removed devices still with a technician past the deadline: the warehouse is reminded, once a day per device.
 Schedule::command('removed-devices:remind')->hourly()->withoutOverlapping();
 // Catches up customer changes the GIS missed while it was down.
