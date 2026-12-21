@@ -371,4 +371,32 @@ class InstallationWorkflowTest extends TestCase
         $this->actingAs($this->userWithRole(Role::SPV))
             ->post("/tickets/{$recent->ticket_number}/actions/PSB_TUTUP_OTOMATIS")->assertNotFound();
     }
+
+    public function test_an_order_waiting_to_be_installed_can_go_back_to_lengkapi_data(): void
+    {
+        $this->travelTo('2026-12-01 10:00');
+        $ticket = $this->order();
+        $this->act($this->helpdesk, $ticket, 'PSB_LANGSUNG_PASANG', ['odp' => 'ODP-12'])->assertSessionHasNoErrors();
+        $this->actingAs($this->helpdesk)->get("/tickets/{$ticket->ticket_number}")->assertSee('Pindah ke Lengkapi Data');
+
+        $this->travelTo('2026-12-02 09:00');
+        $this->act($this->cs, $ticket, 'PSB_LENGKAPI_DATA', ['notes' => 'x'])->assertForbidden();
+        $this->act($this->helpdesk, $ticket, 'PSB_LENGKAPI_DATA')->assertSessionHasErrors('notes');
+        $this->act($this->helpdesk, $ticket, 'PSB_LENGKAPI_DATA', ['notes' => 'Foto KTP belum dikirim'])->assertSessionHasNoErrors();
+        $ticket->refresh();
+        $this->assertSame(TicketStatus::PSB_LENGKAPI_DATA, $ticket->status);
+        $this->assertSame('2026-12-02 09:00', $ticket->pending_at->format('Y-m-d H:i'));
+        $this->assertSame('ODP-12', $ticket->odp);
+        $this->assertSame(TicketStatus::PSB_ANTRIAN_PASANG, $ticket->histories->last()->from_status);
+
+        // Once complete it goes back to the install queue, keeping the ODP Helpdesk found.
+        $this->act($this->helpdesk, $ticket, 'PSB_LANGSUNG_PASANG')->assertSessionHasNoErrors();
+        $ticket->refresh();
+        $this->assertSame(TicketStatus::PSB_ANTRIAN_PASANG, $ticket->status);
+        $this->assertSame('ODP-12', $ticket->odp);
+
+        // Not once a crew is on it.
+        $this->act($this->helpdesk, $ticket, 'PSB_TUGAS_PASANG', ['technician_ids' => [$this->technician->id]])->assertSessionHasNoErrors();
+        $this->act($this->helpdesk, $ticket, 'PSB_LENGKAPI_DATA', ['notes' => 'x'])->assertSessionHasErrors('action');
+    }
 }

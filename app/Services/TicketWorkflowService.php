@@ -603,18 +603,23 @@ class TicketWorkflowService
                 return "Cek lokasi oleh {$actor->name}: perlu survey dulu. {$notes}";
 
             case TicketAction::PSB_LENGKAPI_DATA:
-                // Again while already here only updates what is still unclear; the week runs from the first time.
-                $this->requireStatus($ticket, [TicketStatus::PSB_CEK_LOKASI, TicketStatus::PSB_LENGKAPI_DATA], 'Lengkapi Data hanya untuk PSB yang masih di tahap Cek Lokasi');
+                // Also from Antrian Pasang: the location is fine, but the customer has not completed their data or
+                // decided yet. Again while already here only updates what is missing; the week runs from the first time.
+                $this->requireStatus($ticket, [TicketStatus::PSB_CEK_LOKASI, TicketStatus::PSB_ANTRIAN_PASANG, TicketStatus::PSB_LENGKAPI_DATA],
+                    'Lengkapi Data hanya untuk PSB yang masih di tahap Cek Lokasi atau Antrian Pasang');
+                $from = $ticket->status;
                 $requireNotes('Tuliskan data calon customer yang masih kurang');
                 $this->claimForHelpdesk($ticket, $actor);
-                $already = $ticket->status === TicketStatus::PSB_LENGKAPI_DATA;
+                $already = $from === TicketStatus::PSB_LENGKAPI_DATA;
                 $ticket->status = TicketStatus::PSB_LENGKAPI_DATA;
                 $ticket->pending_notes = $notes;
                 $ticket->pending_at = $already ? $ticket->pending_at : $now;
 
-                return $already
-                    ? "Helpdesk ({$actor->name}) memperbarui catatan data yang kurang: {$notes}"
-                    : "Cek lokasi oleh {$actor->name}: data calon customer belum lengkap. {$notes}";
+                return match ($from) {
+                    TicketStatus::PSB_LENGKAPI_DATA => "Helpdesk ({$actor->name}) memperbarui catatan data yang kurang: {$notes}",
+                    TicketStatus::PSB_ANTRIAN_PASANG => "Helpdesk ({$actor->name}) memindahkan PSB dari Antrian Pasang: data calon customer belum lengkap. {$notes}",
+                    default => "Cek lokasi oleh {$actor->name}: data calon customer belum lengkap. {$notes}",
+                };
 
             case TicketAction::PSB_TUGAS_SURVEY:
             case TicketAction::PSB_TUGAS_PASANG:

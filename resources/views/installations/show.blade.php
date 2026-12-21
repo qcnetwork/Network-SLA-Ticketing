@@ -19,6 +19,8 @@
         $canActivate = $can(A::PSB_AKTIF) && $status === S::PSB_KONFIRMASI;
         $canReassign = $can(A::UBAH_TEKNISI) && $status->isFieldWork();
         $canRequeue = $can(A::PSB_KEMBALI_ANTRIAN) && $status->isFieldWork();
+        // Coverage is fine, but the customer has not completed their data or decided yet.
+        $canHoldForData = $can(A::PSB_LENGKAPI_DATA) && $status === S::PSB_ANTRIAN_PASANG;
         $canCancel = $can(A::PSB_BATAL) && $open;
         $canEditData = $can(A::PSB_UBAH_DATA);
         $canEditCustomer = $can(A::UBAH_DATA_PELANGGAN) && $open;
@@ -31,7 +33,7 @@
         $hasNextStep = $canDecide || $canAssignSurvey || $canSurveyResult || $canAssignInstall || $canInstall || $canActivate || $canResubmitMaterial;
         $hasNotes = $canUrgency || $canHelpdeskInfo || $canDocument;
         // Panels beside the next step: on a wide screen they get a column of their own.
-        $hasSidePanels = $canReassign || $canRequeue || $hasNotes || $canCancel;
+        $hasSidePanels = $canReassign || $canRequeue || $canHoldForData || $hasNotes || $canCancel;
         $openPanel = $errors->any() ? old('_panel') : null;
         $stepCard = 'card border-t-4 border-t-indigo-600 p-5';
 
@@ -563,6 +565,21 @@
                             </form>
                         </x-action-panel>
                     @endif
+                </section>
+            @endif
+
+            @if ($canHoldForData)
+                <section class="card divide-y divide-slate-100 overflow-hidden" x-data="{ open: @js($openPanel === 'hold-data' ? 'hold-data' : null) }">
+                    <x-action-panel name="hold-data" icon="clipboard-list" color="text-sky-600" title="Pindah ke Lengkapi Data" hint="Lokasi bisa dipasang, tapi data calon customer belum lengkap atau belum pasti pasang">
+                        <form method="POST" action="{{ $actionUrl(A::PSB_LENGKAPI_DATA) }}" class="space-y-3" data-confirm="Pindahkan PSB ke Lengkapi Data Calon Customer?">
+                            @csrf
+                            <input type="hidden" name="_panel" value="hold-data">
+                            <textarea name="notes" rows="2" class="input" required maxlength="2000" placeholder="Data apa yang masih kurang? Contoh: Foto KTP belum dikirim">{{ $openPanel === 'hold-data' ? old('notes') : '' }}</textarea>
+                            @if ($openPanel === 'hold-data')<x-field-error name="notes" />@endif
+                            <p class="text-xs text-slate-500">Jika {{ App\Models\Ticket::INCOMPLETE_DATA_TIMEOUT_DAYS }} hari data belum lengkap dan belum lanjut ke pasang, PSB ditutup otomatis.</p>
+                            <button class="btn-secondary w-full text-sky-700"><i data-lucide="clipboard-list" class="h-4 w-4"></i>Pindah ke Lengkapi Data</button>
+                        </form>
+                    </x-action-panel>
                 </section>
             @endif
 
