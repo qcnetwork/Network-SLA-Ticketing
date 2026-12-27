@@ -8,14 +8,14 @@ use App\Models\Customer;
 use App\Models\Incident;
 use App\Models\Ticket;
 use App\Models\TicketHistory;
-use App\Support\GeoLocation;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
  * The jobs technicians have to visit, written the way Helpdesk posts them in the technicians' chat group:
- * who, where, what for, WhatsApp, shareloc and a note. Ticket numbers are left out on purpose.
+ * who, what for, WhatsApp, shareloc and a note. Ticket numbers, the assigned crew and the written address
+ * (often part of the customer's name already) are left out on purpose.
  */
 class VisitListService
 {
@@ -39,13 +39,13 @@ class VisitListService
     {
         $tickets = Ticket::query()->complaints()
             ->whereIn('status', [TicketStatus::ANTRIAN_TEKNISI, TicketStatus::PERBAIKAN, TicketStatus::PENDING])
-            ->with(['technicians', 'histories'])
+            ->with('histories')
             ->get()
             // On hold counts only when Helpdesk had already decided someone has to go.
             ->filter(fn (Ticket $ticket) => $ticket->status !== TicketStatus::PENDING || $this->visitReason($ticket) !== null)
             ->values();
         $incidents = Incident::query()->open()->whereNotNull('visit_reason')
-            ->with(['technicians', 'tickets' => fn ($query) => $query->where('tickets.status', TicketStatus::GAMAS)])
+            ->with(['tickets' => fn ($query) => $query->where('tickets.status', TicketStatus::GAMAS)])
             ->get()
             // A ticket that has since joined another gamas is not waiting on this one.
             ->each(fn (Incident $incident) => $incident->setRelation('tickets', $incident->tickets->where('incident_id', $incident->id)->values()));
@@ -78,10 +78,9 @@ class VisitListService
     private function ticketText(Ticket $ticket, ?Customer $customer): string
     {
         return $this->lines([
-            $this->heading([$ticket->customer_name, $this->address($ticket, $customer), $this->visitReason($ticket) ?? 'keterangan visit belum diisi'], $ticket),
+            $this->heading([$ticket->customer_name, $this->visitReason($ticket) ?? 'keterangan visit belum diisi'], $ticket),
             "WA: {$ticket->customer_phone}",
             'Sharelok: '.($this->shareloc($ticket, $customer) ?? 'menunggu sharelok pelanggan'),
-            $ticket->technicians->isNotEmpty() ? "Teknisi: {$ticket->technicianNames()}" : null,
             ($note = $this->note($ticket)) ? "Note: {$note}" : null,
         ]);
     }
@@ -101,12 +100,11 @@ class VisitListService
                 .($names->count() > self::MAX_NAMES ? ', dan '.($names->count() - self::MAX_NAMES).' lainnya' : '') : null,
             $contact ? "WA: {$contact->customer_phone} ({$contact->customer_name})" : null,
             $located ? 'Sharelok: '.$this->shareloc($located, $this->customerOf($located, $customers))." ({$located->customer_name})" : null,
-            $incident->technicians->isNotEmpty() ? "Teknisi: {$incident->technicianNames()}" : null,
         ]);
     }
 
     /**
-     * "Name - address - what for (23 Des)", dated by when the complaint came in.
+     * "Name - what for (23 Des)", dated by when the complaint came in.
      *
      * @param  array<?string>  $parts
      */
@@ -122,23 +120,6 @@ class VisitListService
     private function customerOf(Ticket $ticket, Collection $customers): ?Customer
     {
         return $customers->get(mb_strtolower(trim((string) $ticket->customer_id)));
-    }
-
-    /**
-     * The written address. The ticket's field often holds only a shareloc, then the customer's record has it.
-     */
-    private function address(Ticket $ticket, ?Customer $customer): string
-    {
-        return $this->writtenAddress($ticket->customer_address) ?: $this->writtenAddress($customer?->address);
-    }
-
-    private function writtenAddress(?string $address): string
-    {
-        if (GeoLocation::isPair($address)) {
-            return '';
-        }
-
-        return trim((string) preg_replace('~https?://\S+~i', '', (string) $address), " \t\n\r,;:-");
     }
 
     /**
@@ -179,12 +160,13 @@ class VisitListService
     }
 
     /**
-     * What the ticket is on hold for, or the newest note given with or since the decision to visit.
+     * The newest note given with or since the decision to visit. Tickets on hold go without one: what they
+     * wait on is for the office, not for the technicians.
      */
     private function note(Ticket $ticket): ?string
     {
         if ($ticket->status === TicketStatus::PENDING) {
-            return Str::squish((string) $ticket->pending_notes) ?: null;
+            return null;
         }
 
         foreach ($ticket->histories->reverse() as $history) {

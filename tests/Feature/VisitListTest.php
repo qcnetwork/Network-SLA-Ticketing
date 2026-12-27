@@ -44,13 +44,13 @@ class VisitListTest extends TestCase
 
         $this->actingAs($this->userWithRole(Role::HELPDESK));
         $this->assertSame([
-            "Agus - Sinangohprendeng - Ganti FH D2 (23 Des)\nWA: 6282100000001\nSharelok: https://maps.app.goo.gl/abc123",
-            "Sri - Minta dicabangkan (21 Des)\nWA: 6282100000002\nSharelok: https://www.google.com/maps?q=-7.0379662,109.5621306\nNote: menunggu pelanggan membeli cctv",
+            "Agus - Ganti FH D2 (23 Des)\nWA: 6282100000001\nSharelok: https://maps.app.goo.gl/abc123",
+            "Sri - Minta dicabangkan (21 Des)\nWA: 6282100000002\nSharelok: https://www.google.com/maps?q=-7.0379662,109.5621306",
         ], $this->texts());
         $this->assertStringNotContainsString('TCK-', implode($this->texts()));
     }
 
-    public function test_address_and_pin_fall_back_to_the_customer_record(): void
+    public function test_the_pin_falls_back_to_the_customer_record_and_the_address_is_left_out(): void
     {
         Customer::create(['code' => 'QC-1', 'name' => 'Budi', 'phone' => '6282100000003', 'address' => 'Krompeng', 'latitude' => -6.98, 'longitude' => 109.72]);
         Ticket::factory()->status(TicketStatus::ANTRIAN_TEKNISI)->create(['customer_name' => 'Budi', 'customer_id' => 'qc-1', 'customer_address' => null, 'visit_reason' => 'HTB']);
@@ -58,8 +58,9 @@ class VisitListTest extends TestCase
 
         $this->actingAs($this->userWithRole(Role::CS));
         [$budi, $dwi] = $this->texts();
-        $this->assertStringContainsString('Budi - Krompeng - HTB', $budi);
+        $this->assertStringContainsString('Budi - HTB (', $budi);
         $this->assertStringContainsString('Sharelok: https://www.google.com/maps?q=-6.98,109.72', $budi);
+        $this->assertStringContainsString('Dwi - Ganti modem (', $dwi);
         $this->assertStringContainsString('Sharelok: menunggu sharelok pelanggan', $dwi);
     }
 
@@ -75,14 +76,14 @@ class VisitListTest extends TestCase
 
         // Assigning a crew without a note keeps the earlier one.
         $this->post("{$url}/PERLU_TEKNISI", ['technician_ids' => [$technician->id]])->assertSessionHasNoErrors();
-        $this->assertStringEndsWith("\nTeknisi: Alif\nNote: request hari senin", $this->texts()[0]);
+        $this->assertStringEndsWith("\nNote: request hari senin", $this->texts()[0]);
+        $this->assertStringNotContainsString('Alif', $this->texts()[0]);
 
         $this->post("{$url}/CATATAN_INFO_HELPDESK", ['notes' => 'minta hari kamis'])->assertSessionHasNoErrors();
         $this->assertStringEndsWith("\nNote: minta hari kamis", $this->texts()[0]);
 
         $this->post("{$url}/ANTRI_TEKNISI", ['notes' => 'pelanggan tidak di rumah'])->assertSessionHasNoErrors();
         $this->assertStringEndsWith("\nNote: pelanggan tidak di rumah", $this->texts()[0]);
-        $this->assertStringNotContainsString('Teknisi:', $this->texts()[0]);
     }
 
     public function test_a_ticket_without_a_visit_reason_takes_it_from_the_history_not_the_complaint(): void
