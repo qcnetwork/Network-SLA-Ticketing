@@ -1,3 +1,5 @@
+import copyText from './copy-text';
+
 /**
  * The visit list for the technicians' group: ticking jobs rewrites and renumbers the text, which can
  * still be edited by hand before it is copied or shared.
@@ -5,9 +7,7 @@
 export default (entries, heading) => ({
     selected: entries.map((entry) => entry.key),
     text: '',
-    copied: false,
-    failed: false,
-    canShare: typeof navigator.share === 'function',
+    ...copyText(),
 
     init() {
         this.compose();
@@ -39,22 +39,5 @@ export default (entries, heading) => ({
         const keys = this.keysOf(group);
         const others = this.selected.filter((key) => !keys.includes(key));
         this.selected = this.hasGroup(group) ? others : [...others, ...keys];
-    },
-
-    async copy() {
-        try {
-            await navigator.clipboard.writeText(this.text);
-            this.copied = true;
-        } catch {
-            // No clipboard access, e.g. when the app is opened over plain http on the office network.
-            this.$refs.text.select();
-            this.copied = document.execCommand('copy');
-        }
-        this.failed = !this.copied;
-    },
-
-    share() {
-        // Closing the share sheet rejects the promise; there is nothing to report then.
-        navigator.share({ text: this.text }).catch(() => {});
     },
 });

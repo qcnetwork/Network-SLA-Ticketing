@@ -34,6 +34,7 @@ use App\Http\Controllers\TrackingController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\VisitListController;
 use App\Http\Controllers\WarehouseController;
+use App\Http\Controllers\WorkAssignmentController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('guest')->group(function () {
@@ -48,7 +49,16 @@ Route::middleware('auth')->group(function () {
     Route::get('/komplain', ComplaintBoardController::class)->name('complaints.index');
     Route::post('/komplain/kolom', [ComplaintBoardController::class, 'columns'])->name('complaints.columns');
     // Visits for the technicians, as text to post in their chat group; it carries customers' WhatsApp numbers.
-    Route::get('/komplain/list-visit', VisitListController::class)->middleware('role:CS,HELPDESK,SPV')->name('complaints.visits');
+    Route::middleware('role:CS,HELPDESK,SPV')->group(function () {
+        Route::get('/komplain/list-visit', VisitListController::class)->name('complaints.visits');
+        Route::get('/komplain/pembagian', [WorkAssignmentController::class, 'index'])->name('complaints.assignments');
+        Route::put('/komplain/pembagian/catatan', [WorkAssignmentController::class, 'updateNotes'])->name('complaints.assignments.notes');
+    });
+    // The team board: drag jobs onto teams, saved in one go. For whoever may assign technicians.
+    Route::middleware('role:HELPDESK,SPV')->group(function () {
+        Route::get('/komplain/pembagian/tim', [WorkAssignmentController::class, 'board'])->name('complaints.teams');
+        Route::put('/komplain/pembagian/tim', [WorkAssignmentController::class, 'saveBoard'])->name('complaints.teams.save');
+    });
 
     Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
     Route::get('/notifications/history', [NotificationController::class, 'history'])->name('notifications.history');

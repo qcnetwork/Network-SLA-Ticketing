@@ -243,7 +243,7 @@ class TicketWorkflowService
      * Move a ticket through the workflow. Throws ValidationException when the
      * transition is not allowed from the ticket's current status.
      *
-     * @param  array{notes?: ?string, technician_ids?: array<int>, modem?: ?string, urgency_level?: ?string, upgrade_priority?: bool, category?: ?string, photos?: array<UploadedFile>}  $data
+     * @param  array{notes?: ?string, technician_ids?: array<int>, modem?: ?string, urgency_level?: ?string, upgrade_priority?: bool, category?: ?string, photos?: array<UploadedFile>, quiet?: bool}  $data
      */
     public function transition(Ticket $ticket, TicketAction $action, User $actor, array $data = []): Ticket
     {
@@ -560,8 +560,9 @@ class TicketWorkflowService
             return [$ticket, $previous, $description];
         });
 
-        // Documentation notes are internal records and never ping the Telegram group.
-        if ($action === TicketAction::CATATAN_DOKUMENTASI) {
+        // Documentation notes are internal records and never ping the Telegram group. A caller that moves many
+        // tickets at once posts one summary itself (quiet).
+        if ($action === TicketAction::CATATAN_DOKUMENTASI || ! empty($data['quiet'])) {
             return $ticket;
         }
 

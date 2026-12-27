@@ -14,7 +14,9 @@ import serialPicker from './serial-picker';
 import serialScanner from './serial-scanner';
 import snFinder from './sn-finder';
 import stockForm from './stock-form';
+import teamBoard from './team-board';
 import topScrollbar from './top-scrollbar';
+import workAssignment from './work-assignment';
 import usageForm from './usage-form';
 import visitList from './visit-list';
 
@@ -32,9 +34,11 @@ Alpine.data('serialPicker', serialPicker);
 Alpine.data('serialScanner', serialScanner);
 Alpine.data('snFinder', snFinder);
 Alpine.data('stockForm', stockForm);
+Alpine.data('teamBoard', teamBoard);
 Alpine.data('topScrollbar', topScrollbar);
 Alpine.data('usageForm', usageForm);
 Alpine.data('visitList', visitList);
+Alpine.data('workAssignment', workAssignment);
 Alpine.start();
 
 const renderIcons = () => createIcons({ icons });

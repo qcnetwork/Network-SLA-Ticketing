@@ -36,6 +36,11 @@ class Setting extends Model
         // The modem spreadsheet: a Google Sheet of its own, one tab per shop, one row per modem SN.
         'modem_sheets_url' => '',
         'modem_sheets_secret' => '',
+        // Standing text of the technicians' daily work assignment, edited on its own page.
+        'assignment_notice' => 'All Tim wajib mengirim RESUME pekerjaan di grup resume pekerjaan',
+        // The teams on the team board, as JSON; see WorkAssignmentService.
+        'assignment_teams' => '[]',
+        'assignment_notes' => "1. Jangan lupa untuk Absen Pagi-Sore dan dokumentasi sesuai sop.\n2. Jika visit pencabutan alat sekalian ditawarkan promo terbaru.\n3. Untuk aktivasi kembali update di Grup PSB",
     ];
 
     /**
