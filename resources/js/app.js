@@ -16,6 +16,7 @@ import snFinder from './sn-finder';
 import stockForm from './stock-form';
 import topScrollbar from './top-scrollbar';
 import usageForm from './usage-form';
+import visitList from './visit-list';
 
 window.Alpine = Alpine;
 Alpine.data('customerPicker', customerPicker);
@@ -33,6 +34,7 @@ Alpine.data('snFinder', snFinder);
 Alpine.data('stockForm', stockForm);
 Alpine.data('topScrollbar', topScrollbar);
 Alpine.data('usageForm', usageForm);
+Alpine.data('visitList', visitList);
 Alpine.start();
 
 const renderIcons = () => createIcons({ icons });

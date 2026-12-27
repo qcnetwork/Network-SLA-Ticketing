@@ -32,6 +32,7 @@ use App\Http\Controllers\TicketController;
 use App\Http\Controllers\TicketShareController;
 use App\Http\Controllers\TrackingController;
 use App\Http\Controllers\UserController;
+use App\Http\Controllers\VisitListController;
 use App\Http\Controllers\WarehouseController;
 use Illuminate\Support\Facades\Route;
 
@@ -46,6 +47,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
     Route::get('/komplain', ComplaintBoardController::class)->name('complaints.index');
     Route::post('/komplain/kolom', [ComplaintBoardController::class, 'columns'])->name('complaints.columns');
+    // Visits for the technicians, as text to post in their chat group; it carries customers' WhatsApp numbers.
+    Route::get('/komplain/list-visit', VisitListController::class)->middleware('role:CS,HELPDESK,SPV')->name('complaints.visits');
 
     Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
     Route::get('/notifications/history', [NotificationController::class, 'history'])->name('notifications.history');

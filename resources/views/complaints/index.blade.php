@@ -10,9 +10,14 @@
             <h1 class="text-2xl font-bold text-slate-900">{{ $isTechnician ? 'Tugas Perbaikan Saya' : 'Tiket Komplain' }}</h1>
             <p class="text-sm text-slate-500">{{ now()->translatedFormat('l, d F Y') }}</p>
         </div>
-        @can('create', App\Models\Ticket::class)
-            <a href="{{ route('tickets.create') }}" class="btn-primary"><i data-lucide="plus" class="h-4 w-4"></i>Buat Tiket</a>
-        @endcan
+        <div class="flex flex-wrap gap-2">
+            @if (auth()->user()->hasRole(App\Enums\Role::CS, App\Enums\Role::HELPDESK, App\Enums\Role::SPV))
+                <a href="{{ route('complaints.visits') }}" class="btn-secondary"><i data-lucide="clipboard-list" class="h-4 w-4"></i>List Visit Teknisi</a>
+            @endif
+            @can('create', App\Models\Ticket::class)
+                <a href="{{ route('tickets.create') }}" class="btn-primary"><i data-lucide="plus" class="h-4 w-4"></i>Buat Tiket</a>
+            @endcan
+        </div>
     </div>
 
     @if ($openIncidents->isNotEmpty())
