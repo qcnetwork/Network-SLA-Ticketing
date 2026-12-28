@@ -31,6 +31,7 @@ use App\Http\Controllers\TicketCategoryController;
 use App\Http\Controllers\TicketController;
 use App\Http\Controllers\TicketShareController;
 use App\Http\Controllers\TrackingController;
+use App\Http\Controllers\UnassignedOnuController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\VisitListController;
 use App\Http\Controllers\WarehouseController;
@@ -166,6 +167,11 @@ Route::middleware('auth')->group(function () {
         // Gudang Pelanggan: material at each customer, by customer ID. The picker serves the Pemakaian Alat form.
         Route::get('/gudang/pelanggan', [CustomerMaterialController::class, 'index'])->name('customer-materials.index');
         Route::get('/gudang/pelanggan/cari', [CustomerMaterialController::class, 'search'])->name('customer-materials.search');
+        // SNs in use on the OLTs with no known customer, paired by hand.
+        Route::get('/gudang/pelanggan/sn-tanpa-pelanggan', [UnassignedOnuController::class, 'index'])->name('unassigned-onus.index');
+        Route::get('/gudang/pelanggan/sn-tanpa-pelanggan/cari', [UnassignedOnuController::class, 'search'])->name('unassigned-onus.search');
+        Route::post('/gudang/pelanggan/sn-tanpa-pelanggan/{unassignedOnu}/pasangkan', [UnassignedOnuController::class, 'pair'])->name('unassigned-onus.pair');
+        Route::post('/gudang/pelanggan/sn-tanpa-pelanggan/{unassignedOnu}/lewati', [UnassignedOnuController::class, 'ignore'])->name('unassigned-onus.ignore');
         Route::get('/gudang/pelanggan/{code}', [CustomerMaterialController::class, 'show'])->where('code', '.+')->name('customer-materials.show');
         // Pemakaian Alat: the warehouse records any job, a technician the jobs from their own stock.
         Route::get('/gudang/pemakaian', [MaterialUsageController::class, 'index'])->name('usages.index');

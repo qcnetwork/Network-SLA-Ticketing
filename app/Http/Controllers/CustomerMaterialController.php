@@ -9,6 +9,7 @@ use App\Models\CustomerMaterial;
 use App\Models\CustomerMaterialLog;
 use App\Models\SerialUnit;
 use App\Models\StockMovement;
+use App\Models\UnassignedOnu;
 use App\Services\InventoryService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -44,6 +45,7 @@ class CustomerMaterialController extends Controller
 
         return view('customer-materials.index', [
             'search' => $search,
+            'unpaired' => UnassignedOnu::query()->waiting()->whereNull('ignored_at')->count(),
             'customers' => $customers,
             'directory' => $directory,
             'devices' => $devices,

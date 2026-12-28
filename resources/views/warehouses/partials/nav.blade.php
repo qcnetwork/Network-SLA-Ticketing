@@ -8,6 +8,7 @@
         ['Kabel Roll', 'cable-rolls.index', 'cable', ['cable-rolls.*']],
         ['Log Pengambilan', 'stock-pickups.index', 'hand', ['stock-pickups.*']],
         ['Gudang Pelanggan', 'customer-materials.index', 'house', ['customer-materials.*']],
+        ['SN Tanpa Pelanggan', 'unassigned-onus.index', 'link', ['unassigned-onus.*']],
         ['Pemakaian Alat', 'usages.index', 'clipboard-list', ['usages.*']],
         ['Alat Cabutan', 'removed-devices.index', 'unplug', ['removed-devices.*']],
         ['Penjualan', 'sales.index', 'receipt', ['sales.*']],

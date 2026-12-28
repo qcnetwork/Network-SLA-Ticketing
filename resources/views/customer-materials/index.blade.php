@@ -10,6 +10,13 @@
         </div>
     </div>
 
+    @if ($unpaired)
+        <a href="{{ route('unassigned-onus.index') }}" class="mb-6 flex items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 hover:bg-amber-100">
+            <i data-lucide="link" class="h-4 w-4 shrink-0"></i>
+            <span><b>{{ number_format($unpaired, 0, ',', '.') }} SN terpakai belum punya pelanggan.</b> Pasangkan satu per satu di sini.</span>
+        </a>
+    @endif
+
     @include('warehouses.partials.summary', ['tiles' => [
         ['Pelanggan', $stats['customers'], 'users', 'emerald', 'punya material terpasang'],
         ['Material Terpasang', $stats['items'], 'package', 'indigo', 'baris material'],

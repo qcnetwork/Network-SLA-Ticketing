@@ -6,6 +6,7 @@ use App\Models\Customer;
 use App\Models\CustomerMaterial;
 use App\Models\CustomerMaterialLog;
 use App\Models\MaterialUsage;
+use App\Models\SerialUnit;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 
@@ -77,6 +78,29 @@ class CustomerMaterialService
         }
 
         return $added;
+    }
+
+    /**
+     * A modem the OLT shows at this customer, installed before the application kept track. The real install date
+     * is not known, so it carries the date of the OLT data, and the log says so.
+     */
+    public function recordFromOlt(Customer $customer, string $serial, string $name, string $port, ?SerialUnit $unit, Carbon $date, ?User $actor = null): CustomerMaterial
+    {
+        $material = CustomerMaterial::query()->create([
+            'customer_code' => $customer->code,
+            'item_id' => $unit?->item_id,
+            'item_name' => $unit?->item?->name ?? $name,
+            'unit' => $unit?->item?->unit,
+            'serial_unit_id' => $unit?->id,
+            'serial_number' => $serial,
+            'mac' => $unit?->mac,
+            'quantity' => 1,
+            'installed_at' => $date,
+        ]);
+        $this->log($material, CustomerMaterialLog::PASANG, $actor, "OLT {$port}", mb_substr("{$customer->name} ({$customer->code})", 0, 191),
+            ($actor ? 'Dipasangkan manual dari' : 'Import').' data OLT, tanggal pasang asli tidak diketahui', $actor ? now() : $date);
+
+        return $material;
     }
 
     /**
